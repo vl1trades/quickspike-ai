@@ -43,7 +43,7 @@ export function drawSpeedCard(canvas: HTMLCanvasElement, data: SpeedCardData) {
 
   ctx.fillStyle = '#64748b'
   ctx.font = '20px system-ui, sans-serif'
-  ctx.fillText('SpikeIQ — training-grade estimate', CARD_WIDTH / 2, CARD_HEIGHT - 40)
+  ctx.fillText('QuickSpike — training-grade estimate', CARD_WIDTH / 2, CARD_HEIGHT - 40)
 }
 
 export function SpeedCard({ data }: { data: SpeedCardData }) {

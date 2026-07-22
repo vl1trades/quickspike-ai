@@ -35,7 +35,7 @@ export function Result() {
         body: { attemptId: attempt.id },
       })
 
-      const shareText = `${Math.round(attempt.estimated_speed_mph)} mph ${attempt.attempt_type} on SpikeIQ${data?.clipUrl ? ` — clip: ${data.clipUrl}` : ''}`
+      const shareText = `${Math.round(attempt.estimated_speed_mph)} mph ${attempt.attempt_type} on QuickSpike${data?.clipUrl ? ` — clip: ${data.clipUrl}` : ''}`
 
       if (imageBlob && navigator.canShare?.({ files: [new File([imageBlob], 'speedcard.png', { type: 'image/png' })] })) {
         await navigator.share({

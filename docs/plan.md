@@ -1,8 +1,10 @@
-# SpikeIQ V1 (MVP) — Architecture & Build Plan
+# QuickSpike V1 (MVP) — Architecture & Build Plan
+
+*(Named "SpikeIQ" during initial planning; renamed to QuickSpike — content below otherwise unchanged.)*
 
 ## Context
 
-SpikeIQ is a greenfield project (the working directory is empty — no code exists yet). The PRD calls for a "record → get a speed → beat your best → compare against others → share it" loop, built around AI-estimated hit/serve speed, PRs, leaderboards, and a share-first growth loop.
+QuickSpike is a greenfield project (the working directory is empty — no code exists yet). The PRD calls for a "record → get a speed → beat your best → compare against others → share it" loop, built around AI-estimated hit/serve speed, PRs, leaderboards, and a share-first growth loop.
 
 Three foundational decisions were made with the user before this plan:
 - **Platform: Web-first PWA.** Single web codebase, camera access via browser APIs (`getUserMedia`/`MediaRecorder`), installable as a PWA. This trades away native 240fps capture (the PRD's own stated ideal, §11.1) for one codebase and the fastest path to shipping. The plan below treats this honestly: web capture is **permanently** in the PRD's "lower-confidence" band (§7.1 already requires this UI state to exist — we're just always showing it), not an edge case. If real-world accuracy testing (PRD M0 milestone) shows this is unacceptable, a native shell (Capacitor) is the documented escape hatch, not a rebuild.
@@ -44,7 +46,7 @@ The PRD (§11.1) specifies the approach — "lightweight real-time object detect
 Kept intentionally flat — no monorepo tooling (Turborepo/pnpm workspaces) until there's a second app that actually needs to share code with the web app.
 
 ```
-/spikeiq
+/quickspike
   /src
     /app                 # routes/screens: Record, Result, Progress, Leaderboards, Profile
     /capture             # getUserMedia/MediaRecorder wrappers, framing-guide overlay

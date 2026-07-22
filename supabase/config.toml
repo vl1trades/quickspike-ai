@@ -1,4 +1,4 @@
-project_id = "spikeiq"
+project_id = "quickspike"
 
 [api]
 enabled = true

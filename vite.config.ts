@@ -10,8 +10,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'SpikeIQ',
-        short_name: 'SpikeIQ',
+        name: 'QuickSpike',
+        short_name: 'QuickSpike',
         description: 'AI-powered volleyball speed tracking and training',
         theme_color: '#0f172a',
         background_color: '#0f172a',

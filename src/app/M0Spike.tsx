@@ -29,7 +29,7 @@ export function M0Spike() {
 
   return (
     <div style={{ maxWidth: 720, margin: '0 auto', padding: 16, fontFamily: 'system-ui, sans-serif' }}>
-      <h1>SpikeIQ — M0 Accuracy Spike</h1>
+      <h1>QuickSpike — M0 Accuracy Spike</h1>
       <p style={{ color: '#555' }}>
         Test harness only. Record a serve/hit, manually mark the ball across a few frames, and
         compare the resulting speed estimate against a real radar gun reading of the same swing.
