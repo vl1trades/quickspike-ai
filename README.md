@@ -1,4 +1,4 @@
-# SpikeIQ
+# QuickSpike: AI speed tracker
 
 AI-powered volleyball speed tracking, PRs, and leaderboards — a web-first PWA (React + Vite + TypeScript) backed by Supabase.
 
