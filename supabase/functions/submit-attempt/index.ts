@@ -65,9 +65,13 @@ Deno.serve(async (req) => {
     .eq('user_id', userId)
     .eq('attempt_type', body.attemptType)
 
-  const verificationStatus = isOutlier(history?.map((r) => r.estimated_speed_mph) ?? [], body.estimatedSpeedMph)
-    ? 'flagged'
-    : 'unverified'
+  const priorSpeeds = history?.map((r) => r.estimated_speed_mph) ?? []
+  const verificationStatus = isOutlier(priorSpeeds, body.estimatedSpeedMph) ? 'flagged' : 'unverified'
+
+  // PR detection (PRD §7.2): server-computed against the user's own history
+  // for this attempt type, not left to the client to self-report.
+  const previousBest = priorSpeeds.length > 0 ? Math.max(...priorSpeeds) : null
+  const isPr = previousBest === null || body.estimatedSpeedMph > previousBest
 
   const { data: inserted, error: insertError } = await supabaseAdmin
     .from('attempts')
@@ -79,6 +83,7 @@ Deno.serve(async (req) => {
       video_path: body.videoPath,
       device_frame_rate: body.deviceFrameRate,
       verification_status: verificationStatus,
+      is_pr: isPr,
     })
     .select()
     .single()
