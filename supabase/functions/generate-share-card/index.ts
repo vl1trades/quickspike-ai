@@ -6,10 +6,22 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 
 const SIGNED_URL_TTL_SECONDS = 60 * 10
 
+// See submit-attempt/index.ts for why every response needs these headers:
+// browser calls to a custom Edge Function trigger a CORS preflight that a
+// user-deployed function must answer itself.
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+}
+
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders })
+  }
+
   const authHeader = req.headers.get('Authorization')
   if (!authHeader) {
-    return new Response('Missing Authorization header', { status: 401 })
+    return new Response('Missing Authorization header', { status: 401, headers: corsHeaders })
   }
 
   const supabaseAdmin = createClient(
@@ -21,7 +33,7 @@ Deno.serve(async (req) => {
     authHeader.replace('Bearer ', ''),
   )
   if (userError || !userData.user) {
-    return new Response('Invalid session', { status: 401 })
+    return new Response('Invalid session', { status: 401, headers: corsHeaders })
   }
 
   const { attemptId } = await req.json()
@@ -32,7 +44,7 @@ Deno.serve(async (req) => {
     .single()
 
   if (attemptError || !attempt) {
-    return new Response('Attempt not found', { status: 404 })
+    return new Response('Attempt not found', { status: 404, headers: corsHeaders })
   }
 
   // A user can share their own attempt, or (once verified) a leaderboard
@@ -40,7 +52,7 @@ Deno.serve(async (req) => {
   // the latter is intentionally left as a follow-up: this stub only covers
   // "share my own result," the primary V1 growth-loop path.
   if (attempt.user_id !== userData.user.id) {
-    return new Response('Forbidden', { status: 403 })
+    return new Response('Forbidden', { status: 403, headers: corsHeaders })
   }
 
   const { data: signed, error: signError } = await supabaseAdmin.storage
@@ -48,13 +60,16 @@ Deno.serve(async (req) => {
     .createSignedUrl(attempt.video_path, SIGNED_URL_TTL_SECONDS)
 
   if (signError || !signed) {
-    return new Response(signError?.message ?? 'Could not sign clip URL', { status: 500 })
+    return new Response(signError?.message ?? 'Could not sign clip URL', { status: 500, headers: corsHeaders })
   }
 
-  return Response.json({
-    clipUrl: signed.signedUrl,
-    speedMph: attempt.estimated_speed_mph,
-    isPr: attempt.is_pr,
-    attemptType: attempt.attempt_type,
-  })
+  return Response.json(
+    {
+      clipUrl: signed.signedUrl,
+      speedMph: attempt.estimated_speed_mph,
+      isPr: attempt.is_pr,
+      attemptType: attempt.attempt_type,
+    },
+    { headers: corsHeaders },
+  )
 })

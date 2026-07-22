@@ -8,6 +8,17 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 const MIN_SECONDS_BETWEEN_ATTEMPTS = 5
 const OUTLIER_STD_DEV_THRESHOLD = 3
 
+// Browser calls to a custom Edge Function trigger a CORS preflight (the
+// supabase-js client attaches non-simple headers like Authorization/apikey).
+// Supabase's managed Auth/REST endpoints handle this automatically; a
+// user-deployed function does not unless it does so itself — every response,
+// including the OPTIONS preflight and error paths, needs these headers or
+// the browser blocks the response before the caller ever sees it.
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+}
+
 interface SubmitAttemptBody {
   attemptType: 'serve' | 'spike' | 'hit'
   estimatedSpeedMph: number
@@ -17,9 +28,13 @@ interface SubmitAttemptBody {
 }
 
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders })
+  }
+
   const authHeader = req.headers.get('Authorization')
   if (!authHeader) {
-    return new Response('Missing Authorization header', { status: 401 })
+    return new Response('Missing Authorization header', { status: 401, headers: corsHeaders })
   }
 
   const supabaseAdmin = createClient(
@@ -31,13 +46,13 @@ Deno.serve(async (req) => {
     authHeader.replace('Bearer ', ''),
   )
   if (userError || !userData.user) {
-    return new Response('Invalid session', { status: 401 })
+    return new Response('Invalid session', { status: 401, headers: corsHeaders })
   }
   const userId = userData.user.id
 
   const body: SubmitAttemptBody = await req.json()
   if (body.estimatedSpeedMph <= 0 || body.estimatedSpeedMph > 150) {
-    return new Response('Speed out of plausible range', { status: 400 })
+    return new Response('Speed out of plausible range', { status: 400, headers: corsHeaders })
   }
 
   // Rate limit: block rapid-fire submissions from a single account.
@@ -51,7 +66,7 @@ Deno.serve(async (req) => {
   if (recent && recent.length > 0) {
     const secondsSinceLast = (Date.now() - new Date(recent[0].created_at).getTime()) / 1000
     if (secondsSinceLast < MIN_SECONDS_BETWEEN_ATTEMPTS) {
-      return new Response('Submitting too fast', { status: 429 })
+      return new Response('Submitting too fast', { status: 429, headers: corsHeaders })
     }
   }
 
@@ -89,10 +104,10 @@ Deno.serve(async (req) => {
     .single()
 
   if (insertError) {
-    return new Response(insertError.message, { status: 500 })
+    return new Response(insertError.message, { status: 500, headers: corsHeaders })
   }
 
-  return Response.json({ attempt: inserted })
+  return Response.json({ attempt: inserted }, { headers: corsHeaders })
 })
 
 function isOutlier(history: number[], candidate: number): boolean {

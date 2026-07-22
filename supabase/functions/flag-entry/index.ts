@@ -4,15 +4,27 @@
 // also get pulled out of ranking contention here, pending admin review.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
+// See submit-attempt/index.ts for why every response needs these headers:
+// browser calls to a custom Edge Function trigger a CORS preflight that a
+// user-deployed function must answer itself.
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+}
+
 interface FlagEntryBody {
   leaderboardEntryId: string
   reason: string
 }
 
 Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { headers: corsHeaders })
+  }
+
   const authHeader = req.headers.get('Authorization')
   if (!authHeader) {
-    return new Response('Missing Authorization header', { status: 401 })
+    return new Response('Missing Authorization header', { status: 401, headers: corsHeaders })
   }
 
   const supabaseAdmin = createClient(
@@ -24,12 +36,12 @@ Deno.serve(async (req) => {
     authHeader.replace('Bearer ', ''),
   )
   if (userError || !userData.user) {
-    return new Response('Invalid session', { status: 401 })
+    return new Response('Invalid session', { status: 401, headers: corsHeaders })
   }
 
   const body: FlagEntryBody = await req.json()
   if (!body.leaderboardEntryId || !body.reason?.trim()) {
-    return new Response('Missing leaderboardEntryId or reason', { status: 400 })
+    return new Response('Missing leaderboardEntryId or reason', { status: 400, headers: corsHeaders })
   }
 
   const { error: flagError } = await supabaseAdmin.from('flags').insert({
@@ -38,7 +50,7 @@ Deno.serve(async (req) => {
     reason: body.reason.trim(),
   })
   if (flagError) {
-    return new Response(flagError.message, { status: 500 })
+    return new Response(flagError.message, { status: 500, headers: corsHeaders })
   }
 
   // Pull the underlying attempt out of ranking contention immediately —
@@ -57,5 +69,5 @@ Deno.serve(async (req) => {
       .eq('id', entry.attempt_id)
   }
 
-  return Response.json({ ok: true })
+  return Response.json({ ok: true }, { headers: corsHeaders })
 })
