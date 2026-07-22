@@ -1,0 +1,14 @@
+project_id = "spikeiq"
+
+[api]
+enabled = true
+
+[auth]
+enabled = true
+enable_signup = true
+
+[auth.email]
+enable_confirmations = true
+
+[storage]
+enabled = true
