@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
 import { useCameraCapture } from '../capture/useCameraCapture'
 import { loadClip, type LoadedClip } from '../capture/frameExtractor'
-import { BallMarker } from '../components/BallMarker'
 import { FramingGuide } from '../components/FramingGuide'
-import { estimateSpeedFromClip, preloadBallDetector } from '../inference/ballDetector'
+import {
+  estimateSpeedFromClip,
+  preloadBallDetector,
+  type DetectionDiagnostics,
+} from '../inference/ballDetector'
 import { uploadClip } from '../api/storage'
 import { submitAttempt, type AttemptType } from '../api/attempts'
-import type { SpeedEstimate } from '../inference/speedCalc'
 
 const ATTEMPT_TYPES: { value: AttemptType; label: string }[] = [
   { value: 'serve', label: 'Serve' },
@@ -33,13 +35,10 @@ export function Record() {
 
   const [guideAcknowledged, setGuideAcknowledged] = useState(false)
   const [attemptType, setAttemptType] = useState<AttemptType>('serve')
-  const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null)
-  const [frameRateHint, setFrameRateHint] = useState(30)
-  const [deviceFrameRate, setDeviceFrameRate] = useState<number | undefined>(undefined)
   const [clip, setClip] = useState<LoadedClip | null>(null)
   const [isUpload, setIsUpload] = useState(false)
   const [autoDetecting, setAutoDetecting] = useState(false)
-  const [autoDetectFailed, setAutoDetectFailed] = useState(false)
+  const [detectionFailure, setDetectionFailure] = useState<DetectionDiagnostics | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -49,31 +48,16 @@ export function Record() {
     preloadBallDetector()
   }, [])
 
-  const handleCompute = async (estimate: SpeedEstimate, blobOverride?: Blob) => {
-    const blob = blobOverride ?? recordedBlob
-    if (!user || !blob) return
-    setSubmitting(true)
+  const reset = () => {
+    setClip(null)
+    setDetectionFailure(null)
     setError(null)
-    try {
-      const videoPath = await uploadClip(user.id, blob)
-      const attempt = await submitAttempt({
-        attemptType,
-        estimatedSpeedMph: estimate.speedMph,
-        confidenceLevel: estimate.confidence,
-        videoPath,
-        deviceFrameRate,
-      })
-      navigate(`/result/${attempt.id}`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not submit attempt')
-      setSubmitting(false)
-    }
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
-  const processClip = async (blob: Blob, resolvedFrameRateHint: number) => {
-    setRecordedBlob(blob)
-    setFrameRateHint(resolvedFrameRateHint)
+  const processClip = async (blob: Blob, frameRateHint: number, deviceFrameRate: number | undefined) => {
     setError(null)
+    setDetectionFailure(null)
 
     let loaded: LoadedClip
     try {
@@ -85,18 +69,37 @@ export function Record() {
     setClip(loaded)
 
     setAutoDetecting(true)
-    setAutoDetectFailed(false)
+    let result: Awaited<ReturnType<typeof estimateSpeedFromClip>>
     try {
-      const estimate = await estimateSpeedFromClip(loaded, resolvedFrameRateHint)
-      if (estimate) {
-        await handleCompute(estimate, blob)
-        return
-      }
+      result = await estimateSpeedFromClip(loaded, frameRateHint)
     } catch (err) {
-      console.error('Automated ball detection failed, falling back to manual marking', err)
+      setAutoDetecting(false)
+      setError(err instanceof Error ? err.message : 'Ball detection crashed unexpectedly')
+      return
     }
-    setAutoDetectFailed(true)
     setAutoDetecting(false)
+
+    if (!result.estimate) {
+      setDetectionFailure(result.diagnostics)
+      return
+    }
+
+    if (!user) return
+    setSubmitting(true)
+    try {
+      const videoPath = await uploadClip(user.id, blob)
+      const attempt = await submitAttempt({
+        attemptType,
+        estimatedSpeedMph: result.estimate.speedMph,
+        confidenceLevel: result.estimate.confidence,
+        videoPath,
+        deviceFrameRate,
+      })
+      navigate(`/result/${attempt.id}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not submit attempt')
+      setSubmitting(false)
+    }
   }
 
   const handleStopRecording = async () => {
@@ -104,17 +107,15 @@ export function Record() {
     if (!recorded) return
     setIsUpload(false)
     const fps = recorded.settings.frameRate ?? 30
-    setDeviceFrameRate(recorded.settings.frameRate ? Math.round(recorded.settings.frameRate) : undefined)
-    await processClip(recorded.blob, fps)
+    const deviceFrameRate = recorded.settings.frameRate ? Math.round(recorded.settings.frameRate) : undefined
+    await processClip(recorded.blob, fps, deviceFrameRate)
   }
 
   const handleFileSelected: React.ChangeEventHandler<HTMLInputElement> = async (e) => {
     const file = e.target.files?.[0]
-    e.target.value = '' // allow re-selecting the same file later
     if (!file) return
     setIsUpload(true)
-    setDeviceFrameRate(undefined) // genuinely unknown for an uploaded file — don't fabricate a value
-    await processClip(file, ASSUMED_UPLOAD_FRAME_RATE)
+    await processClip(file, ASSUMED_UPLOAD_FRAME_RATE, undefined)
   }
 
   return (
@@ -158,8 +159,7 @@ export function Record() {
 
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #ddd' }}>
             <p style={{ color: '#555', marginBottom: 4 }}>
-              Can't record right now? Upload an existing clip instead. We don't know its real frame
-              rate, so results usually come back low-confidence — and only the first ~8 seconds get
+              Can't record right now? Upload an existing clip instead. Only the first ~8 seconds get
               analyzed, so trim it to just the swing for the best shot at a detection.
             </p>
             <input ref={fileInputRef} type="file" accept="video/*" onChange={handleFileSelected} />
@@ -169,22 +169,24 @@ export function Record() {
 
       {autoDetecting && <p>Analyzing {isUpload ? 'the uploaded clip' : 'your swing'}…</p>}
 
-      {clip && autoDetectFailed && !submitting && (
-        <>
+      {clip && detectionFailure && !submitting && (
+        <section style={{ padding: 12, border: '1px solid #f0b429', background: '#fffaf0' }}>
+          <h2 style={{ marginTop: 0 }}>Couldn't track the ball on that clip</h2>
           <p style={{ color: '#555' }}>
-            Couldn't automatically track the ball on that clip — tap it across a couple of frames
-            and we'll compute the speed from that instead.
+            {detectionFailure.modelLoadError
+              ? `The detection model failed to load: ${detectionFailure.modelLoadError}`
+              : `Scanned ${detectionFailure.framesScanned} frames and found ${detectionFailure.detectionsFound} usable sighting${detectionFailure.detectionsFound === 1 ? '' : 's'} (need at least 2). Highest confidence seen: ${(detectionFailure.maxConfidenceSeen * 100).toFixed(0)}%.`}
           </p>
-          <BallMarker
-            clip={clip}
-            frameRateHint={frameRateHint}
-            onCompute={(estimate) => handleCompute(estimate)}
-          />
-        </>
+          <p style={{ color: '#555' }}>
+            Try a clip with a clearer, closer, less-obstructed view of the ball — see the recording
+            guide at the top of this screen for what tends to work.
+          </p>
+          <button onClick={reset}>Try another clip</button>
+        </section>
       )}
 
       {submitting && <p>Submitting…</p>}
-      {error && clip && <p style={{ color: 'crimson' }}>{error}</p>}
+      {error && clip && !detectionFailure && <p style={{ color: 'crimson' }}>{error}</p>}
     </div>
   )
 }

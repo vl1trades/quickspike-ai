@@ -1,9 +1,10 @@
 // Automated ball detection via the custom-trained model in
-// training/train_ball_detector.ipynb (mAP50 0.993 on held-out validation),
-// replacing manual tap-to-mark as the primary path in Record.tsx. Produces
-// the same BallSighting[] shape BallMarker does, so speedCalc.ts
-// (estimateSpeedFromTrack) doesn't need to know or care which one produced
-// them — this was the explicit design goal in docs/plan.md.
+// training/train_ball_detector.ipynb (v2: mAP50 0.962 on held-out
+// validation), the *only* path to a speed estimate in Record.tsx — there is
+// no manual fallback, so a failed detection is a dead end for that attempt
+// rather than a degraded-but-working path. That makes the diagnostics this
+// module returns on failure load-bearing: they're what makes a failure
+// debuggable instead of just "it didn't work."
 //
 // Model format note: Ultralytics deprecated direct TF.js export in favor of
 // LiteRT (.tflite) mid-project. @ultralytics/yolo picks the right backend
@@ -37,7 +38,8 @@ function getModel() {
 }
 
 // Kicks off model loading as soon as the Record screen mounts, so it's
-// likely already warm by the time the user finishes recording a swing.
+// likely already warm by the time the user finishes recording (or picks) a
+// clip.
 export function preloadBallDetector(): void {
   void getModel()
 }
@@ -55,14 +57,46 @@ export interface DetectedTrack {
   calibration: CalibrationReference
 }
 
+export interface DetectionDiagnostics {
+  framesScanned: number
+  detectionsFound: number
+  // Highest confidence seen across every scanned frame, even ones that
+  // didn't clear MIN_DETECTION_CONFIDENCE — this is what tells apart "the
+  // model saw something faint and got filtered out" (tune the threshold)
+  // from "the model saw nothing at all" (wrong angle, bad footage, or a
+  // real bug) when a clip comes back with zero usable sightings.
+  maxConfidenceSeen: number
+  modelLoadError: string | null
+}
+
+export interface DetectBallTrackResult {
+  track: DetectedTrack | null
+  diagnostics: DetectionDiagnostics
+}
+
 export async function detectBallTrack(
   clip: LoadedClip,
   frameRateHint: number,
-): Promise<DetectedTrack | null> {
-  const model = await getModel()
+): Promise<DetectBallTrackResult> {
+  let model: Awaited<ReturnType<typeof getModel>>
+  try {
+    model = await getModel()
+  } catch (err) {
+    return {
+      track: null,
+      diagnostics: {
+        framesScanned: 0,
+        detectionsFound: 0,
+        maxConfidenceSeen: 0,
+        modelLoadError: err instanceof Error ? err.message : 'Could not load the detection model',
+      },
+    }
+  }
+
   const canvas = document.createElement('canvas')
   const stepSeconds = 1 / frameRateHint
   const detections: RawDetection[] = []
+  let maxConfidenceSeen = 0
 
   let t = 0
   let frameCount = 0
@@ -71,10 +105,12 @@ export async function detectBallTrack(
     drawFrameToCanvas(clip.video, canvas)
 
     const results = await model.predict(canvas)
-    const best = (results.boxes ?? [])
-      .filter((box) => box.conf >= MIN_DETECTION_CONFIDENCE)
-      .sort((a, b) => b.conf - a.conf)[0]
+    const boxes = results.boxes ?? []
+    for (const box of boxes) {
+      if (box.conf > maxConfidenceSeen) maxConfidenceSeen = box.conf
+    }
 
+    const best = boxes.filter((box) => box.conf >= MIN_DETECTION_CONFIDENCE).sort((a, b) => b.conf - a.conf)[0]
     if (best) {
       detections.push({
         timestampSeconds: t,
@@ -89,7 +125,16 @@ export async function detectBallTrack(
     frameCount += 1
   }
 
-  if (detections.length < 2) return null
+  const diagnostics: DetectionDiagnostics = {
+    framesScanned: frameCount,
+    detectionsFound: detections.length,
+    maxConfidenceSeen,
+    modelLoadError: null,
+  }
+
+  if (detections.length < 2) {
+    return { track: null, diagnostics }
+  }
 
   // Calibrate from the most confident detection's box width instead of
   // asking the user to tap the ball's edges — the detector already draws a
@@ -107,14 +152,19 @@ export async function detectBallTrack(
     pixelY: d.pixelY,
   }))
 
-  return { sightings, calibration }
+  return { track: { sightings, calibration }, diagnostics }
+}
+
+export interface EstimateFromClipResult {
+  estimate: SpeedEstimate | null
+  diagnostics: DetectionDiagnostics
 }
 
 export async function estimateSpeedFromClip(
   clip: LoadedClip,
   frameRateHint: number,
-): Promise<SpeedEstimate | null> {
-  const track = await detectBallTrack(clip, frameRateHint)
-  if (!track) return null
-  return estimateSpeedFromTrack(track.sightings, track.calibration)
+): Promise<EstimateFromClipResult> {
+  const { track, diagnostics } = await detectBallTrack(clip, frameRateHint)
+  if (!track) return { estimate: null, diagnostics }
+  return { estimate: estimateSpeedFromTrack(track.sightings, track.calibration), diagnostics }
 }
