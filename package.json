@@ -11,8 +11,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@litertjs/core": "^2.5.3",
     "@supabase/supabase-js": "^2.110.8",
-    "@tensorflow/tfjs": "^4.22.0",
+    "@ultralytics/yolo": "^0.0.31",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-router-dom": "^7.18.1"

@@ -18,7 +18,7 @@ npm run dev
 /src
   /app          # routes/screens: Record, Result, Progress, Leaderboards, Profile
   /capture      # getUserMedia/MediaRecorder wrappers, framing-guide overlay
-  /inference    # YOLOv8n (TFJS) ball detection, frame extraction, speed calc
+  /inference    # YOLOv8n (LiteRT.js) ball detection, frame extraction, speed calc
   /api          # typed Supabase client calls
   /components   # shared UI (SpeedCard, PR celebration, leaderboard row, ...)
   /lib          # Supabase client, auth context, share-card generation
