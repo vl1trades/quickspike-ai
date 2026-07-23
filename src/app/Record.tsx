@@ -4,6 +4,7 @@ import { useAuth } from '../lib/AuthContext'
 import { useCameraCapture } from '../capture/useCameraCapture'
 import { loadClip, type LoadedClip } from '../capture/frameExtractor'
 import { BallMarker } from '../components/BallMarker'
+import { FramingGuide } from '../components/FramingGuide'
 import { uploadClip } from '../api/storage'
 import { submitAttempt, type AttemptType } from '../api/attempts'
 import type { SpeedEstimate } from '../inference/speedCalc'
@@ -19,6 +20,7 @@ export function Record() {
   const navigate = useNavigate()
   const capture = useCameraCapture()
 
+  const [guideAcknowledged, setGuideAcknowledged] = useState(false)
   const [attemptType, setAttemptType] = useState<AttemptType>('serve')
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null)
   const [recordedSettings, setRecordedSettings] = useState<MediaTrackSettings | null>(null)
@@ -59,7 +61,9 @@ export function Record() {
     <div style={{ maxWidth: 720, margin: '0 auto', padding: 16, fontFamily: 'system-ui, sans-serif' }}>
       <h1>Record</h1>
 
-      {!clip && (
+      {!guideAcknowledged && <FramingGuide onReady={() => setGuideAcknowledged(true)} />}
+
+      {guideAcknowledged && !clip && (
         <>
           <div style={{ marginBottom: 12 }}>
             {ATTEMPT_TYPES.map((t) => (
@@ -73,11 +77,6 @@ export function Record() {
               </label>
             ))}
           </div>
-
-          <p style={{ color: '#555' }}>
-            Position the phone side-on to your swing, close enough that the ball fills a good part
-            of the frame.
-          </p>
 
           {capture.error && <p style={{ color: 'crimson' }}>{capture.error}</p>}
 
