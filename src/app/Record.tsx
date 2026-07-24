@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
 import { useCameraCapture } from '../capture/useCameraCapture'
-import { loadClip, type LoadedClip } from '../capture/frameExtractor'
+import { loadClip, drawFrameToCanvas, type LoadedClip } from '../capture/frameExtractor'
 import { FramingGuide } from '../components/FramingGuide'
 import {
+  calibrateFocalLength,
   estimateSpeedFromClip,
   preloadBallDetector,
   type DetectionDiagnostics,
 } from '../inference/ballDetector'
+import type { CameraCalibration } from '../inference/speedCalc'
 import { uploadClip } from '../api/storage'
 import { submitAttempt, type AttemptType } from '../api/attempts'
 
@@ -27,11 +29,23 @@ const ATTEMPT_TYPES: { value: AttemptType; label: string }[] = [
 // source frame rate.
 const ASSUMED_UPLOAD_FRAME_RATE = 30
 
+// Arm's length — easy for anyone to reproduce consistently without a tape
+// measure, which is what a focal-length calibration measurement needs.
+const CALIBRATION_DISTANCE_METERS = 0.6
+const CALIBRATION_STORAGE_KEY = 'quickspike.focalLengthPx'
+
 export function Record() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const capture = useCameraCapture()
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const [focalLengthPx, setFocalLengthPx] = useState<number | null>(() => {
+    const stored = localStorage.getItem(CALIBRATION_STORAGE_KEY)
+    return stored ? Number(stored) : null
+  })
+  const [calibrating, setCalibrating] = useState(false)
+  const [calibrationError, setCalibrationError] = useState<string | null>(null)
 
   const [guideAcknowledged, setGuideAcknowledged] = useState(false)
   const [attemptType, setAttemptType] = useState<AttemptType>('serve')
@@ -55,7 +69,43 @@ export function Record() {
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
-  const processClip = async (blob: Blob, frameRateHint: number, deviceFrameRate: number | undefined) => {
+  const handleCaptureCalibration = async () => {
+    const video = capture.videoRef.current
+    if (!video) return
+    setCalibrating(true)
+    setCalibrationError(null)
+    try {
+      const canvas = document.createElement('canvas')
+      drawFrameToCanvas(video, canvas)
+      const focalLength = await calibrateFocalLength(canvas, CALIBRATION_DISTANCE_METERS)
+      if (focalLength === null) {
+        setCalibrationError("Couldn't see the ball clearly — center it in frame, hold steady, and try again.")
+        return
+      }
+      setFocalLengthPx(focalLength)
+      localStorage.setItem(CALIBRATION_STORAGE_KEY, String(focalLength))
+    } catch (err) {
+      setCalibrationError(err instanceof Error ? err.message : 'Calibration failed')
+    } finally {
+      setCalibrating(false)
+    }
+  }
+
+  const handleRecalibrate = () => {
+    setFocalLengthPx(null)
+    localStorage.removeItem(CALIBRATION_STORAGE_KEY)
+  }
+
+  // Live recording gets true 3D speed (calibration is only meaningful for
+  // footage shot through the just-calibrated camera/zoom); uploaded files
+  // have no live camera to calibrate against, so they keep the original 2D
+  // approximation regardless of whether a calibration happens to be cached.
+  const processClip = async (
+    blob: Blob,
+    frameRateHint: number,
+    deviceFrameRate: number | undefined,
+    useLiveCalibration: boolean,
+  ) => {
     setError(null)
     setDetectionFailure(null)
 
@@ -68,10 +118,19 @@ export function Record() {
     }
     setClip(loaded)
 
+    const calibration: CameraCalibration | undefined =
+      useLiveCalibration && focalLengthPx
+        ? {
+            focalLengthPx,
+            principalPointX: loaded.video.videoWidth / 2,
+            principalPointY: loaded.video.videoHeight / 2,
+          }
+        : undefined
+
     setAutoDetecting(true)
     let result: Awaited<ReturnType<typeof estimateSpeedFromClip>>
     try {
-      result = await estimateSpeedFromClip(loaded, frameRateHint)
+      result = await estimateSpeedFromClip(loaded, frameRateHint, calibration)
     } catch (err) {
       setAutoDetecting(false)
       setError(err instanceof Error ? err.message : 'Ball detection crashed unexpectedly')
@@ -108,14 +167,14 @@ export function Record() {
     setIsUpload(false)
     const fps = recorded.settings.frameRate ?? 30
     const deviceFrameRate = recorded.settings.frameRate ? Math.round(recorded.settings.frameRate) : undefined
-    await processClip(recorded.blob, fps, deviceFrameRate)
+    await processClip(recorded.blob, fps, deviceFrameRate, true)
   }
 
   const handleFileSelected: React.ChangeEventHandler<HTMLInputElement> = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
     setIsUpload(true)
-    await processClip(file, ASSUMED_UPLOAD_FRAME_RATE, undefined)
+    await processClip(file, ASSUMED_UPLOAD_FRAME_RATE, undefined, false)
   }
 
   return (
@@ -124,19 +183,55 @@ export function Record() {
 
       {!guideAcknowledged && <FramingGuide onReady={() => setGuideAcknowledged(true)} />}
 
-      {guideAcknowledged && !clip && (
+      {guideAcknowledged && focalLengthPx === null && !clip && (
+        <section>
+          <h2>Quick calibration</h2>
+          <p style={{ color: '#555' }}>
+            Hold the volleyball at arm's length (about {Math.round(CALIBRATION_DISTANCE_METERS * 100)}cm),
+            centered in frame, then tap Capture. This is what lets speed be measured accurately no
+            matter which direction a spike travels — including toward or away from the camera. It's a
+            one-time setup: you won't need to redo it unless you change phones or zoom level.
+          </p>
+
+          {capture.error && <p style={{ color: 'crimson' }}>{capture.error}</p>}
+          {calibrationError && <p style={{ color: 'crimson' }}>{calibrationError}</p>}
+
+          <video
+            ref={capture.videoRef}
+            style={{ width: '100%', maxWidth: 480, background: '#000' }}
+            playsInline
+            muted
+          />
+
+          <div style={{ marginTop: 8 }}>
+            {!capture.isPreviewing && <button onClick={capture.startPreview}>Start camera</button>}
+            {capture.isPreviewing && (
+              <button onClick={handleCaptureCalibration} disabled={calibrating}>
+                {calibrating ? 'Calibrating…' : 'Capture'}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+
+      {guideAcknowledged && focalLengthPx !== null && !clip && (
         <>
-          <div style={{ marginBottom: 12 }}>
-            {ATTEMPT_TYPES.map((t) => (
-              <label key={t.value} style={{ marginRight: 12 }}>
-                <input
-                  type="radio"
-                  checked={attemptType === t.value}
-                  onChange={() => setAttemptType(t.value)}
-                />
-                {t.label}
-              </label>
-            ))}
+          <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              {ATTEMPT_TYPES.map((t) => (
+                <label key={t.value} style={{ marginRight: 12 }}>
+                  <input
+                    type="radio"
+                    checked={attemptType === t.value}
+                    onChange={() => setAttemptType(t.value)}
+                  />
+                  {t.label}
+                </label>
+              ))}
+            </div>
+            <button onClick={handleRecalibrate} style={{ fontSize: 12 }}>
+              Recalibrate
+            </button>
           </div>
 
           {capture.error && <p style={{ color: 'crimson' }}>{capture.error}</p>}
@@ -160,7 +255,8 @@ export function Record() {
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #ddd' }}>
             <p style={{ color: '#555', marginBottom: 4 }}>
               Can't record right now? Upload an existing clip instead. Only the first ~8 seconds get
-              analyzed, so trim it to just the swing for the best shot at a detection.
+              analyzed, so trim it to just the swing for the best shot at a detection. Uploaded clips
+              use a simpler 2D estimate — the calibration above only applies to your own camera.
             </p>
             <input ref={fileInputRef} type="file" accept="video/*" onChange={handleFileSelected} />
           </div>

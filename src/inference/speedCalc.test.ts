@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   REGULATION_VOLLEYBALL_DIAMETER_METERS,
+  estimateFocalLengthPixels,
   estimateSpeed,
   estimateSpeedFromTrack,
+  estimateSpeedFromTrack3D,
   metersPerPixel,
+  type BallSightingWithSize,
+  type CameraCalibration,
+  type Position3D,
 } from './speedCalc'
 
 // Ball appears 50px wide in frame -> 0.21m / 50px meters-per-pixel scale.
@@ -98,5 +103,101 @@ describe('estimateSpeedFromTrack', () => {
 
   it('throws with fewer than two sightings', () => {
     expect(() => estimateSpeedFromTrack([{ timestampSeconds: 0, pixelX: 0, pixelY: 0 }], reference)).toThrow()
+  })
+})
+
+describe('estimateFocalLengthPixels', () => {
+  it('derives focal length from an apparent width at a known distance', () => {
+    // Ball held at 0.6m, appears 142.857px wide -> back out the same focal
+    // length used to construct that number.
+    const focalLength = estimateFocalLengthPixels(50, 0.6, REGULATION_VOLLEYBALL_DIAMETER_METERS)
+    expect(focalLength).toBeCloseTo((50 * 0.6) / REGULATION_VOLLEYBALL_DIAMETER_METERS, 6)
+  })
+
+  it('throws for a non-positive apparent width', () => {
+    expect(() => estimateFocalLengthPixels(0, 0.6)).toThrow()
+  })
+})
+
+describe('estimateSpeedFromTrack3D', () => {
+  const calibration: CameraCalibration = {
+    focalLengthPx: 1000,
+    principalPointX: 320,
+    principalPointY: 240,
+  }
+
+  // Projects a known constant-velocity 3D trajectory through the same
+  // pinhole model estimateSpeedFromTrack3D inverts, so feeding the result
+  // back in should recover the original velocity's magnitude.
+  function projectSynthetic(
+    position0: Position3D,
+    velocity: Position3D,
+    timestamps: number[],
+  ): BallSightingWithSize[] {
+    return timestamps.map((t) => {
+      const z = position0.z + velocity.z * t
+      const x = position0.x + velocity.x * t
+      const y = position0.y + velocity.y * t
+      return {
+        timestampSeconds: t,
+        pixelX: calibration.principalPointX + (x * calibration.focalLengthPx) / z,
+        pixelY: calibration.principalPointY + (y * calibration.focalLengthPx) / z,
+        boxWidthPixels: (REGULATION_VOLLEYBALL_DIAMETER_METERS * calibration.focalLengthPx) / z,
+      }
+    })
+  }
+
+  const timestamps = [0, 1 / 240, 2 / 240, 3 / 240, 4 / 240]
+
+  it('recovers speed for a ball moving directly toward the camera', () => {
+    // This is exactly the case the 2D math gets wrong: pure depth motion
+    // produces zero lateral pixel displacement, so a 2D estimator would
+    // report ~0 speed here even though the ball is genuinely moving at 8 m/s.
+    const velocity: Position3D = { x: 0, y: 0, z: -8 }
+    const sightings = projectSynthetic({ x: 0, y: 0, z: 4 }, velocity, timestamps)
+
+    const result = estimateSpeedFromTrack3D(sightings, calibration)
+
+    expect(result.speedMetersPerSecond).toBeCloseTo(8, 6)
+    expect(result.confidence).toBe('high')
+  })
+
+  it('recovers speed for pure lateral motion (matches the 2D case)', () => {
+    const velocity: Position3D = { x: 6, y: 0, z: 0 }
+    const sightings = projectSynthetic({ x: 0, y: 0, z: 4 }, velocity, timestamps)
+
+    const result = estimateSpeedFromTrack3D(sightings, calibration)
+
+    expect(result.speedMetersPerSecond).toBeCloseTo(6, 6)
+  })
+
+  it('recovers speed for diagonal motion combining lateral and depth', () => {
+    const velocity: Position3D = { x: 4, y: 0, z: -6 }
+    const sightings = projectSynthetic({ x: 0, y: 0, z: 5 }, velocity, timestamps)
+
+    const result = estimateSpeedFromTrack3D(sightings, calibration)
+
+    expect(result.speedMetersPerSecond).toBeCloseTo(Math.hypot(4, 0, 6), 6)
+  })
+
+  it('throws with fewer than two sightings', () => {
+    const [sighting] = projectSynthetic({ x: 0, y: 0, z: 4 }, { x: 0, y: 0, z: 0 }, [0])
+    expect(() => estimateSpeedFromTrack3D([sighting], calibration)).toThrow()
+  })
+
+  it('throws for a non-positive box width', () => {
+    const badSighting: BallSightingWithSize = {
+      timestampSeconds: 0,
+      pixelX: 320,
+      pixelY: 240,
+      boxWidthPixels: 0,
+    }
+    const okSighting: BallSightingWithSize = {
+      timestampSeconds: 1 / 240,
+      pixelX: 320,
+      pixelY: 240,
+      boxWidthPixels: 50,
+    }
+    expect(() => estimateSpeedFromTrack3D([badSighting, okSighting], calibration)).toThrow()
   })
 })

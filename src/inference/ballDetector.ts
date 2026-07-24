@@ -14,9 +14,13 @@ import { YOLO } from '@ultralytics/yolo'
 import { drawFrameToCanvas, seekToTimestamp, type LoadedClip } from '../capture/frameExtractor'
 import {
   REGULATION_VOLLEYBALL_DIAMETER_METERS,
+  estimateFocalLengthPixels,
   estimateSpeedFromTrack,
+  estimateSpeedFromTrack3D,
   type BallSighting,
+  type BallSightingWithSize,
   type CalibrationReference,
+  type CameraCalibration,
   type SpeedEstimate,
 } from './speedCalc'
 
@@ -44,17 +48,32 @@ export function preloadBallDetector(): void {
   void getModel()
 }
 
-interface RawDetection {
-  timestampSeconds: number
-  pixelX: number
-  pixelY: number
-  confidence: number
-  boxWidthPixels: number
+// Runs one detection pass against a single captured frame where the ball is
+// held at a known distance, and backs out the camera's focal length from
+// the detected box width. This is the one-time calibration step live
+// recording needs before speed can be computed in 3D (see speedCalc.ts) —
+// browsers don't expose camera intrinsics directly, so there's no other way
+// to get this number. Returns null if nothing confident was detected in
+// that frame (caller should let the user retry, not guess a focal length).
+export async function calibrateFocalLength(
+  canvas: HTMLCanvasElement,
+  knownDistanceMeters: number,
+): Promise<number | null> {
+  const model = await getModel()
+  const results = await model.predict(canvas)
+  const best = (results.boxes ?? [])
+    .filter((box) => box.conf >= MIN_DETECTION_CONFIDENCE)
+    .sort((a, b) => b.conf - a.conf)[0]
+  if (!best) return null
+  return estimateFocalLengthPixels(best.x2 - best.x1, knownDistanceMeters)
 }
 
 export interface DetectedTrack {
-  sightings: BallSighting[]
-  calibration: CalibrationReference
+  sightingsWithSize: BallSightingWithSize[]
+  // 2D fallback calibration reference, built from the most confident
+  // detection's box width — used when no live CameraCalibration (focal
+  // length) is available, e.g. for uploaded files (see estimateSpeedFromClip).
+  fallbackCalibration2D: CalibrationReference
 }
 
 export interface DetectionDiagnostics {
@@ -95,7 +114,8 @@ export async function detectBallTrack(
 
   const canvas = document.createElement('canvas')
   const stepSeconds = 1 / frameRateHint
-  const detections: RawDetection[] = []
+  const detections: BallSightingWithSize[] = []
+  const confidences: number[] = []
   let maxConfidenceSeen = 0
 
   let t = 0
@@ -116,9 +136,9 @@ export async function detectBallTrack(
         timestampSeconds: t,
         pixelX: (best.x1 + best.x2) / 2,
         pixelY: (best.y1 + best.y2) / 2,
-        confidence: best.conf,
         boxWidthPixels: best.x2 - best.x1,
       })
+      confidences.push(best.conf)
     }
 
     t += stepSeconds
@@ -136,23 +156,20 @@ export async function detectBallTrack(
     return { track: null, diagnostics }
   }
 
-  // Calibrate from the most confident detection's box width instead of
-  // asking the user to tap the ball's edges — the detector already draws a
-  // box around it, so its width doubles as the known-diameter reference.
-  const mostConfident = [...detections].sort((a, b) => b.confidence - a.confidence)[0]
-  const calibration: CalibrationReference = {
+  // 2D fallback reference, calibrated from the most confident detection's
+  // box width — only used by estimateSpeedFromClip when the caller has no
+  // live CameraCalibration to do this properly in 3D.
+  let bestIndex = 0
+  for (let i = 1; i < confidences.length; i++) {
+    if (confidences[i] > confidences[bestIndex]) bestIndex = i
+  }
+  const fallbackCalibration2D: CalibrationReference = {
     pointA: { x: 0, y: 0 },
-    pointB: { x: mostConfident.boxWidthPixels, y: 0 },
+    pointB: { x: detections[bestIndex].boxWidthPixels, y: 0 },
     knownDistanceMeters: REGULATION_VOLLEYBALL_DIAMETER_METERS,
   }
 
-  const sightings: BallSighting[] = detections.map((d) => ({
-    timestampSeconds: d.timestampSeconds,
-    pixelX: d.pixelX,
-    pixelY: d.pixelY,
-  }))
-
-  return { track: { sightings, calibration }, diagnostics }
+  return { track: { sightingsWithSize: detections, fallbackCalibration2D }, diagnostics }
 }
 
 export interface EstimateFromClipResult {
@@ -160,11 +177,33 @@ export interface EstimateFromClipResult {
   diagnostics: DetectionDiagnostics
 }
 
+// With a `calibration` (live recording, post focal-length calibration):
+// computes true 3D speed via estimateSpeedFromTrack3D, correctly handling
+// motion toward/away from the camera. Without one (uploaded files, where
+// there's no live camera to calibrate against): falls back to the original
+// 2D pixel-displacement math, calibrated from the ball's own box width.
 export async function estimateSpeedFromClip(
   clip: LoadedClip,
   frameRateHint: number,
+  calibration?: CameraCalibration,
 ): Promise<EstimateFromClipResult> {
   const { track, diagnostics } = await detectBallTrack(clip, frameRateHint)
   if (!track) return { estimate: null, diagnostics }
-  return { estimate: estimateSpeedFromTrack(track.sightings, track.calibration), diagnostics }
+
+  if (calibration) {
+    return {
+      estimate: estimateSpeedFromTrack3D(track.sightingsWithSize, calibration),
+      diagnostics,
+    }
+  }
+
+  const sightings: BallSighting[] = track.sightingsWithSize.map(({ timestampSeconds, pixelX, pixelY }) => ({
+    timestampSeconds,
+    pixelX,
+    pixelY,
+  }))
+  return {
+    estimate: estimateSpeedFromTrack(sightings, track.fallbackCalibration2D),
+    diagnostics,
+  }
 }
