@@ -4,6 +4,7 @@ import { SignUp } from './app/SignUp'
 import { Onboarding } from './app/Onboarding'
 import { Record } from './app/Record'
 import { Result } from './app/Result'
+import { Progress } from './app/Progress'
 import { M0Spike } from './app/M0Spike'
 import { RequireAuth } from './components/RequireAuth'
 import { RequireProfile } from './components/RequireProfile'
@@ -22,6 +23,7 @@ function App() {
         <Route element={<RequireProfile />}>
           <Route path="/record" element={<Record />} />
           <Route path="/result/:attemptId" element={<Result />} />
+          <Route path="/progress" element={<Progress />} />
         </Route>
       </Route>
 

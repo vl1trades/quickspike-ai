@@ -64,3 +64,16 @@ export async function getAttempt(id: string): Promise<Attempt> {
   if (error) throw error
   return data
 }
+
+// All of the signed-in user's attempts, newest first. RLS already restricts
+// this to the caller's own rows (see migration 0001), so no explicit user
+// filter is needed — but we order server-side so the Progress screen doesn't
+// have to.
+export async function listMyAttempts(): Promise<Attempt[]> {
+  const { data, error } = await supabase
+    .from('attempts')
+    .select('*')
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return data ?? []
+}

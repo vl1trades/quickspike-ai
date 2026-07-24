@@ -82,8 +82,9 @@ export function Result() {
       </button>
       {shareNote && <p>{shareNote}</p>}
 
-      <p style={{ marginTop: 24 }}>
+      <p style={{ marginTop: 24, display: 'flex', gap: 16, justifyContent: 'center' }}>
         <Link to="/record">Record another</Link>
+        <Link to="/progress">View progress</Link>
       </p>
     </div>
   )

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
 import { useCameraCapture } from '../capture/useCameraCapture'
 import { loadClip, type LoadedClip } from '../capture/frameExtractor'
@@ -189,7 +189,10 @@ export function Record() {
 
   return (
     <div style={{ maxWidth: 720, margin: '0 auto', padding: 16, fontFamily: 'system-ui, sans-serif' }}>
-      <h1>Record</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h1>Record</h1>
+        <Link to="/progress">Progress</Link>
+      </div>
 
       {!guideAcknowledged && <FramingGuide onReady={() => setGuideAcknowledged(true)} />}
 
