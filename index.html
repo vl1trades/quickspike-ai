@@ -5,6 +5,21 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>QuickSpike</title>
+    <!--
+      @ultralytics/yolo loads the LiteRT (.tflite) backend via a deliberately
+      bundler-hidden `import(/* @vite-ignore */ "@litertjs/core")`, so the bare
+      specifier reaches the browser unresolved and detection fails to even
+      start (this blocked all in-browser detection until 2026-07-23). This
+      import map points it at a self-contained pre-bundled copy
+      (public/vendor/litert-core.js, @litertjs/wasm-utils inlined) served from
+      a stable path that works identically in dev and the production build.
+      Regenerate the bundle after upgrading @litertjs/core with:
+        npx esbuild node_modules/@litertjs/core/dist/index.js \
+          --bundle --format=esm --outfile=public/vendor/litert-core.js
+    -->
+    <script type="importmap">
+      { "imports": { "@litertjs/core": "/vendor/litert-core.js" } }
+    </script>
   </head>
   <body>
     <div id="root"></div>

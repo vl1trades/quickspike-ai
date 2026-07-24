@@ -36,6 +36,12 @@ let modelPromise: ReturnType<typeof YOLO.load> | null = null
 
 function getModel() {
   if (!modelPromise) {
+    // The .tflite backend's JS module (@litertjs/core) is resolved via an
+    // import map in index.html pointing at a vendored bundle — without it the
+    // library's bundler-hidden dynamic import fails and detection never runs.
+    // The LiteRT *wasm* still loads from the library's default jsDelivr CDN
+    // for now; self-hosting it (for offline/CSP) is a documented follow-up
+    // (see docs/plan.md), deferred to avoid committing ~38MB of wasm variants.
     modelPromise = YOLO.load(MODEL_URL)
   }
   return modelPromise
