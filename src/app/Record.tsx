@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
 import { useCameraCapture } from '../capture/useCameraCapture'
-import { loadClip, drawFrameToCanvas, type LoadedClip } from '../capture/frameExtractor'
+import { loadClip, type LoadedClip } from '../capture/frameExtractor'
 import { FramingGuide } from '../components/FramingGuide'
 import {
   calibrateFocalLength,
@@ -46,6 +46,7 @@ export function Record() {
   })
   const [calibrating, setCalibrating] = useState(false)
   const [calibrationError, setCalibrationError] = useState<string | null>(null)
+  const [calibrationQuality, setCalibrationQuality] = useState<{ detected: number; sampled: number } | null>(null)
 
   const [guideAcknowledged, setGuideAcknowledged] = useState(false)
   const [attemptType, setAttemptType] = useState<AttemptType>('serve')
@@ -74,16 +75,21 @@ export function Record() {
     if (!video) return
     setCalibrating(true)
     setCalibrationError(null)
+    setCalibrationQuality(null)
     try {
-      const canvas = document.createElement('canvas')
-      drawFrameToCanvas(video, canvas)
-      const focalLength = await calibrateFocalLength(canvas, CALIBRATION_DISTANCE_METERS)
-      if (focalLength === null) {
-        setCalibrationError("Couldn't see the ball clearly — center it in frame, hold steady, and try again.")
+      const result = await calibrateFocalLength(video, CALIBRATION_DISTANCE_METERS)
+      if (result === null) {
+        setCalibrationError("Couldn't see the ball in any frame — center it, hold steady, and try again.")
         return
       }
-      setFocalLengthPx(focalLength)
-      localStorage.setItem(CALIBRATION_STORAGE_KEY, String(focalLength))
+      setFocalLengthPx(result.focalLengthPx)
+      setCalibrationQuality({ detected: result.framesDetected, sampled: result.framesSampled })
+      localStorage.setItem(CALIBRATION_STORAGE_KEY, String(result.focalLengthPx))
+      // The recording view mounts its own <video> element, so stop the
+      // calibration preview and let the user re-start the camera there —
+      // otherwise the stream stays attached to the now-unmounted calibration
+      // video and the recording preview shows black.
+      capture.stopPreview()
     } catch (err) {
       setCalibrationError(err instanceof Error ? err.message : 'Calibration failed')
     } finally {
@@ -93,6 +99,7 @@ export function Record() {
 
   const handleRecalibrate = () => {
     setFocalLengthPx(null)
+    setCalibrationQuality(null)
     localStorage.removeItem(CALIBRATION_STORAGE_KEY)
   }
 
@@ -188,9 +195,15 @@ export function Record() {
           <h2>Quick calibration</h2>
           <p style={{ color: '#555' }}>
             Hold the volleyball at arm's length (about {Math.round(CALIBRATION_DISTANCE_METERS * 100)}cm),
-            centered in frame, then tap Capture. This is what lets speed be measured accurately no
-            matter which direction a spike travels — including toward or away from the camera. It's a
-            one-time setup: you won't need to redo it unless you change phones or zoom level.
+            centered and fully in frame, and hold it steady for about a second after you tap Capture.
+            This is what lets speed be measured accurately no matter which direction a spike travels —
+            including toward or away from the camera. It's a one-time setup: you won't need to redo it
+            unless you change phones or zoom level.
+          </p>
+          <p style={{ color: '#8a6d00', background: '#fffaf0', padding: '8px 10px', borderRadius: 6, fontSize: 14 }}>
+            For a trustworthy number, record on a phone. Phone cameras shoot at 120–240fps; a laptop
+            webcam is usually only 30fps, which is too slow to catch a real spike and will read low
+            speeds with a "low confidence" label.
           </p>
 
           {capture.error && <p style={{ color: 'crimson' }}>{capture.error}</p>}
@@ -233,6 +246,23 @@ export function Record() {
               Recalibrate
             </button>
           </div>
+
+          {calibrationQuality && (
+            <p
+              style={{
+                padding: '8px 10px',
+                borderRadius: 6,
+                fontSize: 14,
+                background: calibrationQuality.detected >= 4 ? '#eefaf0' : '#fffaf0',
+                color: calibrationQuality.detected >= 4 ? '#1a7a3a' : '#8a6d00',
+              }}
+            >
+              Calibrated — ball detected in {calibrationQuality.detected} of {calibrationQuality.sampled}{' '}
+              frames.
+              {calibrationQuality.detected < 4 &&
+                ' That’s a weak read; consider tapping Recalibrate with the ball held steadier and fully in frame.'}
+            </p>
+          )}
 
           {capture.error && <p style={{ color: 'crimson' }}>{capture.error}</p>}
           {error && <p style={{ color: 'crimson' }}>{error}</p>}

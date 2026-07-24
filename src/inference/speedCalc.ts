@@ -76,11 +76,68 @@ export function estimateSpeed(
   }
 }
 
+// Least-squares velocity magnitude for a short run of (time, position)
+// samples. Position vectors can be any dimension (2D metric points for the
+// pixel path, 3D for the depth path) — the fit is per-axis and the
+// magnitude combines them, so one helper serves both. Recovers the exact
+// slope for collinear (constant-velocity) points.
+function fitVelocityMagnitude(times: number[], positions: number[][]): number {
+  const meanTime = times.reduce((sum, t) => sum + t, 0) / times.length
+  const centered = times.map((t) => t - meanTime)
+  const sumSquaredTime = centered.reduce((sum, t) => sum + t * t, 0)
+  if (sumSquaredTime === 0) {
+    throw new Error('Samples must span more than one timestamp')
+  }
+
+  const dims = positions[0].length
+  let sumSquaredVelocity = 0
+  for (let d = 0; d < dims; d++) {
+    const meanPos = positions.reduce((sum, p) => sum + p[d], 0) / positions.length
+    const numerator = positions.reduce((sum, p, i) => sum + centered[i] * (p[d] - meanPos), 0)
+    const v = numerator / sumSquaredTime
+    sumSquaredVelocity += v * v
+  }
+  return Math.sqrt(sumSquaredVelocity)
+}
+
+// Peak speed across a trajectory, not the whole-track average. "How hard did
+// you hit" means the ball's fastest moment right off the hand (what a radar
+// gun reports), but a clip also contains the slow windup and the ball
+// decelerating/dropping — averaging all of it together systematically
+// under-reports the number users care about. This slides a short window
+// (3 points where available, so noise is smoothed by a small least-squares
+// fit rather than trusting a single raw pair) and returns the fastest
+// window. Degrades to the single all-points window for very short tracks.
+function peakSpeedMetersPerSecond(times: number[], positions: number[][]): number {
+  const n = times.length
+  const windowSize = Math.min(3, n)
+  let peak = 0
+  for (let start = 0; start + windowSize <= n; start++) {
+    const windowTimes = times.slice(start, start + windowSize)
+    const windowPositions = positions.slice(start, start + windowSize)
+    peak = Math.max(peak, fitVelocityMagnitude(windowTimes, windowPositions))
+  }
+  return peak
+}
+
+function confidenceFromGaps(times: number[]): { avgGap: number; confidence: 'high' | 'low' } {
+  const gaps: number[] = []
+  for (let i = 1; i < times.length; i++) {
+    gaps.push(times[i] - times[i - 1])
+  }
+  const avgGap = gaps.reduce((sum, g) => sum + g, 0) / gaps.length
+  return {
+    avgGap,
+    confidence: gaps.every((g) => 1 / g >= HIGH_CONFIDENCE_MIN_FRAME_RATE) ? 'high' : 'low',
+  }
+}
+
 /**
- * Averages speed across consecutive sighting pairs in a track rather than
- * just using the two endpoints, smoothing a single noisy detection — the
- * same principle the full pipeline's Kalman filter applies to automated
- * per-frame detections (see docs/plan.md, Ball-Tracking AI section).
+ * Reports the peak speed across a 2D pixel track (see peakSpeedMetersPerSecond
+ * for why peak rather than average). Used for the upload path, where there's
+ * no camera calibration to do this in true 3D — motion is assumed to be
+ * roughly across the frame. `confidence`/`impliedFrameRate` come from how
+ * densely the track was sampled, independent of peak-vs-average.
  */
 export function estimateSpeedFromTrack(
   sightings: BallSighting[],
@@ -90,23 +147,20 @@ export function estimateSpeedFromTrack(
     throw new Error('Need at least two ball sightings to estimate speed')
   }
 
+  const metersPerPx = metersPerPixel(reference)
   const sorted = [...sightings].sort((a, b) => a.timestampSeconds - b.timestampSeconds)
-  const pairEstimates: SpeedEstimate[] = []
-  for (let i = 1; i < sorted.length; i++) {
-    pairEstimates.push(estimateSpeed(sorted[i - 1], sorted[i], reference))
-  }
+  const times = sorted.map((s) => s.timestampSeconds)
+  const positions = sorted.map((s) => [s.pixelX * metersPerPx, s.pixelY * metersPerPx])
 
-  const avgSpeedMps =
-    pairEstimates.reduce((sum, e) => sum + e.speedMetersPerSecond, 0) / pairEstimates.length
-  const avgElapsedSeconds =
-    pairEstimates.reduce((sum, e) => sum + e.elapsedSeconds, 0) / pairEstimates.length
+  const speedMetersPerSecond = peakSpeedMetersPerSecond(times, positions)
+  const { avgGap, confidence } = confidenceFromGaps(times)
 
   return {
-    speedMetersPerSecond: avgSpeedMps,
-    speedMph: avgSpeedMps * METERS_PER_SECOND_TO_MPH,
-    elapsedSeconds: avgElapsedSeconds,
-    impliedFrameRate: 1 / avgElapsedSeconds,
-    confidence: pairEstimates.every((e) => e.confidence === 'high') ? 'high' : 'low',
+    speedMetersPerSecond,
+    speedMph: speedMetersPerSecond * METERS_PER_SECOND_TO_MPH,
+    elapsedSeconds: avgGap,
+    impliedFrameRate: 1 / avgGap,
+    confidence,
   }
 }
 
@@ -180,15 +234,15 @@ function projectTo3D(
 }
 
 /**
- * 3D counterpart to estimateSpeedFromTrack. Rather than averaging pairwise
- * frame-to-frame deltas, this fits one linear trajectory —
- * position(t) = mean position + velocity * (t - mean time) — across every
- * sighting jointly via ordinary least squares. That matters more here than
- * in the 2D case: depth-from-apparent-size is inherently noisier than
- * direct pixel tracking (z is inversely proportional to box width, so small
- * box-size measurement error is amplified), and a joint fit is far less
- * sensitive to any single noisy frame than pairwise deltas. Reduces to the
- * exact two-point result when there are only two sightings.
+ * 3D counterpart to estimateSpeedFromTrack. Projects every sighting to a 3D
+ * position (depth from apparent size) and reports the peak speed across the
+ * trajectory (see peakSpeedMetersPerSecond). The short-window least-squares
+ * fit matters even more here than in the 2D case: depth-from-apparent-size is
+ * inherently noisier than direct pixel tracking (z is inversely proportional
+ * to box width, so small box-size measurement error is amplified), and
+ * fitting a window is far less sensitive to any single noisy frame than a raw
+ * pairwise delta. Correct regardless of travel direction, including
+ * toward/away from the camera — which the 2D function cannot do.
  */
 export function estimateSpeedFromTrack3D(
   sightings: BallSightingWithSize[],
@@ -200,39 +254,20 @@ export function estimateSpeedFromTrack3D(
   }
 
   const sorted = [...sightings].sort((a, b) => a.timestampSeconds - b.timestampSeconds)
-  const positions = sorted.map((s) => projectTo3D(s, calibration, realDiameterMeters))
   const times = sorted.map((s) => s.timestampSeconds)
+  const positions = sorted.map((s) => {
+    const p = projectTo3D(s, calibration, realDiameterMeters)
+    return [p.x, p.y, p.z]
+  })
 
-  const meanTime = times.reduce((sum, t) => sum + t, 0) / times.length
-  const centeredTimes = times.map((t) => t - meanTime)
-  const sumSquaredTime = centeredTimes.reduce((sum, t) => sum + t * t, 0)
-  if (sumSquaredTime === 0) {
-    throw new Error('Sightings must span more than one timestamp')
-  }
-
-  const velocity: Position3D = { x: 0, y: 0, z: 0 }
-  for (const axis of ['x', 'y', 'z'] as const) {
-    const meanValue = positions.reduce((sum, p) => sum + p[axis], 0) / positions.length
-    const numerator = positions.reduce((sum, p, i) => sum + centeredTimes[i] * (p[axis] - meanValue), 0)
-    velocity[axis] = numerator / sumSquaredTime
-  }
-
-  const speedMetersPerSecond = Math.hypot(velocity.x, velocity.y, velocity.z)
-
-  // Same "sampling density" confidence signal as estimateSpeedFromTrack,
-  // computed from consecutive-timestamp gaps rather than a single pairwise
-  // elapsed time.
-  const gaps: number[] = []
-  for (let i = 1; i < times.length; i++) {
-    gaps.push(times[i] - times[i - 1])
-  }
-  const avgGap = gaps.reduce((sum, g) => sum + g, 0) / gaps.length
+  const speedMetersPerSecond = peakSpeedMetersPerSecond(times, positions)
+  const { avgGap, confidence } = confidenceFromGaps(times)
 
   return {
     speedMetersPerSecond,
     speedMph: speedMetersPerSecond * METERS_PER_SECOND_TO_MPH,
     elapsedSeconds: avgGap,
     impliedFrameRate: 1 / avgGap,
-    confidence: gaps.every((g) => 1 / g >= HIGH_CONFIDENCE_MIN_FRAME_RATE) ? 'high' : 'low',
+    confidence,
   }
 }

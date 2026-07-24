@@ -55,6 +55,14 @@ Calibration is cached in `localStorage` (`quickspike.focalLengthPx`) so it's a o
 
 Known limitation carried forward honestly: depth-from-apparent-size is inherently noisier than direct 2D pixel tracking. The least-squares fit mitigates this but doesn't eliminate it — if real-world testing shows it's not accurate enough, the two escape hatches from Day 1 (court-line calibration reference, or reconsidering two-camera stereo) are still there, just not built.
 
+### Accuracy tightening (2026-07-23)
+
+First real in-browser readings (after the LiteRT loading fix let detection actually run) were plausibly-ordered but implausibly low — a soft test spike read 6 mph, a harder one 13 mph, both low-confidence on a 30fps webcam. Three error sources; two addressed in code:
+
+- **Peak speed, not whole-track average (headline fix).** Both `estimateSpeedFromTrack` (2D) and `estimateSpeedFromTrack3D` now report the *peak* speed via a shared `peakSpeedMetersPerSecond` helper (slide a 3-point window across the metric trajectory, small least-squares fit per window, take the max) rather than one fit across the whole clip. A clip contains slow windup + fast flight + the ball dropping; averaging all of it under-reports the number users actually mean ("how hard I hit" = the ball's fastest moment, what a radar gun reports). Constant-velocity behaviour is unchanged (peak == average there, so all prior tests pass); an added accelerating-track test asserts peak surfaces the fast segment, not the diluted average.
+- **Multi-frame median calibration.** `calibrateFocalLength` now samples ~8 frames over ~1s from the live preview and returns the median focal length plus a `framesDetected` count, instead of trusting one snapshot (a single noisy detection would miscalibrate the whole depth scale, and thus every speed, proportionally). The Record screen surfaces "ball detected in N of M frames" and nudges a recalibrate on a weak read.
+- **Frame rate is the dominant factor and is NOT a code problem.** At 30fps a fast ball travels >1m between frames, so a webcam misses the fast flight entirely — no math recovers frames that weren't captured. The app now says this plainly (record on a phone at 120–240fps). Peak-speed + high-fps together are what produce a believable number; neither alone suffices. This is the PRD's M0 accuracy-validation milestone, still pending real phone/radar testing.
+
 ## Project Structure
 
 Kept intentionally flat — no monorepo tooling (Turborepo/pnpm workspaces) until there's a second app that actually needs to share code with the web app.

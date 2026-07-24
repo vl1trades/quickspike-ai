@@ -101,6 +101,29 @@ describe('estimateSpeedFromTrack', () => {
     expect(result.confidence).toBe('low')
   })
 
+  it('reports the peak (fast) segment, not the whole-track average', () => {
+    // A spike clip in miniature: slow windup (2px/frame) then fast flight
+    // (30px/frame). The old whole-track average would report something in
+    // between and under-sell the hit; peak must surface the fast segment.
+    const metersPerPx = metersPerPixel(reference)
+    const dt = 1 / 240
+    const sightings = [
+      { timestampSeconds: 0, pixelX: 0, pixelY: 0 },
+      { timestampSeconds: 1 * dt, pixelX: 2, pixelY: 0 }, // windup
+      { timestampSeconds: 2 * dt, pixelX: 4, pixelY: 0 }, // windup
+      { timestampSeconds: 3 * dt, pixelX: 34, pixelY: 0 }, // contact -> flight
+      { timestampSeconds: 4 * dt, pixelX: 64, pixelY: 0 }, // flight
+      { timestampSeconds: 5 * dt, pixelX: 94, pixelY: 0 }, // flight
+    ]
+
+    const result = estimateSpeedFromTrack(sightings, reference)
+
+    const fastSegmentMps = 30 * metersPerPx * 240
+    const wholeTrackAvgMps = ((94 - 0) / 5) * metersPerPx * 240
+    expect(result.speedMetersPerSecond).toBeCloseTo(fastSegmentMps, 6)
+    expect(result.speedMetersPerSecond).toBeGreaterThan(wholeTrackAvgMps)
+  })
+
   it('throws with fewer than two sightings', () => {
     expect(() => estimateSpeedFromTrack([{ timestampSeconds: 0, pixelX: 0, pixelY: 0 }], reference)).toThrow()
   })

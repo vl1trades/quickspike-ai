@@ -54,24 +54,59 @@ export function preloadBallDetector(): void {
   void getModel()
 }
 
-// Runs one detection pass against a single captured frame where the ball is
-// held at a known distance, and backs out the camera's focal length from
-// the detected box width. This is the one-time calibration step live
-// recording needs before speed can be computed in 3D (see speedCalc.ts) —
-// browsers don't expose camera intrinsics directly, so there's no other way
-// to get this number. Returns null if nothing confident was detected in
-// that frame (caller should let the user retry, not guess a focal length).
+const CALIBRATION_SAMPLE_COUNT = 8
+const CALIBRATION_SAMPLE_INTERVAL_MS = 120
+
+export interface CalibrationResult {
+  focalLengthPx: number
+  framesDetected: number
+  framesSampled: number
+}
+
+const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+// Backs out the camera's focal length from the ball's apparent size while
+// it's held at a known distance — the one-time step live recording needs
+// before speed can be computed in 3D (see speedCalc.ts), since browsers
+// don't expose camera intrinsics. Samples several frames over ~1s from the
+// live preview and returns the MEDIAN focal length rather than trusting a
+// single snapshot: one noisy detection would otherwise miscalibrate the
+// entire depth scale (and every subsequent speed reading) proportionally.
+// `framesDetected` lets the caller show how solid the calibration was and
+// prompt a retry on a weak one. Returns null only if nothing was detected
+// in any sampled frame.
 export async function calibrateFocalLength(
-  canvas: HTMLCanvasElement,
+  video: HTMLVideoElement,
   knownDistanceMeters: number,
-): Promise<number | null> {
+): Promise<CalibrationResult | null> {
   const model = await getModel()
-  const results = await model.predict(canvas)
-  const best = (results.boxes ?? [])
-    .filter((box) => box.conf >= MIN_DETECTION_CONFIDENCE)
-    .sort((a, b) => b.conf - a.conf)[0]
-  if (!best) return null
-  return estimateFocalLengthPixels(best.x2 - best.x1, knownDistanceMeters)
+  const canvas = document.createElement('canvas')
+  const focalLengths: number[] = []
+
+  for (let i = 0; i < CALIBRATION_SAMPLE_COUNT; i++) {
+    drawFrameToCanvas(video, canvas)
+    const results = await model.predict(canvas)
+    const best = (results.boxes ?? [])
+      .filter((box) => box.conf >= MIN_DETECTION_CONFIDENCE)
+      .sort((a, b) => b.conf - a.conf)[0]
+    if (best) {
+      focalLengths.push(estimateFocalLengthPixels(best.x2 - best.x1, knownDistanceMeters))
+    }
+    if (i < CALIBRATION_SAMPLE_COUNT - 1) await delay(CALIBRATION_SAMPLE_INTERVAL_MS)
+  }
+
+  if (focalLengths.length === 0) return null
+
+  focalLengths.sort((a, b) => a - b)
+  const mid = Math.floor(focalLengths.length / 2)
+  const median =
+    focalLengths.length % 2 === 0 ? (focalLengths[mid - 1] + focalLengths[mid]) / 2 : focalLengths[mid]
+
+  return {
+    focalLengthPx: median,
+    framesDetected: focalLengths.length,
+    framesSampled: CALIBRATION_SAMPLE_COUNT,
+  }
 }
 
 export interface DetectedTrack {
