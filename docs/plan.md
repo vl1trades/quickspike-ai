@@ -63,6 +63,17 @@ First real in-browser readings (after the LiteRT loading fix let detection actua
 - **Multi-frame median calibration.** `calibrateFocalLength` now samples ~8 frames over ~1s from the live preview and returns the median focal length plus a `framesDetected` count, instead of trusting one snapshot (a single noisy detection would miscalibrate the whole depth scale, and thus every speed, proportionally). The Record screen surfaces "ball detected in N of M frames" and nudges a recalibrate on a weak read.
 - **Frame rate is the dominant factor and is NOT a code problem.** At 30fps a fast ball travels >1m between frames, so a webcam misses the fast flight entirely — no math recovers frames that weren't captured. The app now says this plainly (record on a phone at 120–240fps). Peak-speed + high-fps together are what produce a believable number; neither alone suffices. This is the PRD's M0 accuracy-validation milestone, still pending real phone/radar testing.
 
+### Consistency pass (2026-07-23, after first real iPhone testing)
+
+11 iPhone spikes read 10–99 mph — pipeline proven, but too inconsistent to trust, plus two "non-2xx" submit errors. Fixes:
+- **iOS frame extraction rewritten to play-and-capture (`requestVideoFrameCallback`).** iOS "Chrome" is WebKit; its MediaRecorder-blob duration reporting and seeking are unreliable, which had made an iPhone recording scan only 1 frame. rVFC plays the clip and grabs each presented frame with an accurate `mediaTime`, no seeking/duration needed. Seek-based stepping kept as a desktop fallback.
+- **Denser sampling via `video.playbackRate = 0.25`.** Real-time playback dropped most frames (inference can't keep up), so the ~0.1–0.2s fast flight was caught in 1–2 frames → missed peaks (the 10 mph reads). Slowed playback lets inference run on ~every frame; only wall-clock analysis time grows (~4×).
+- **Robust peak (90th percentile of window speeds), not max.** Single-camera depth is jittery; the max window was often a lone noise spike (the 86/99 reads, and >150 server rejections). Percentile keeps the genuine fast phase, discards outliers; falls back to max for <5 windows.
+- **Median-smooth box width before depth projection.** z ∝ 1/boxWidth, so width jitter is the biggest depth-noise source; a 3-point median filter drops lone spikes.
+- **Real submit errors surfaced.** `submitAttempt` now reads the `FunctionsHttpError` status/body → clear messages ("implausibly high, record again" for the 150 mph cap; "wait a few seconds" for rate limit) instead of "non-2xx". Rate limit lowered 5s→3s.
+- Removed the "Hit" attempt type (same action as spike).
+- Still single-camera by design; if variance remains too high after this, the Day-1 escape hatches (court-line calibration / two-camera stereo) remain the honest next options.
+
 ## Project Structure
 
 Kept intentionally flat — no monorepo tooling (Turborepo/pnpm workspaces) until there's a second app that actually needs to share code with the web app.

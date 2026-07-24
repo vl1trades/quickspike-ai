@@ -5,7 +5,7 @@
 // role, which bypasses RLS — this is the one place allowed to do so).
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
-const MIN_SECONDS_BETWEEN_ATTEMPTS = 5
+const MIN_SECONDS_BETWEEN_ATTEMPTS = 3
 const OUTLIER_STD_DEV_THRESHOLD = 3
 
 // Browser calls to a custom Edge Function trigger a CORS preflight (the

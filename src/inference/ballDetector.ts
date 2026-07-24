@@ -42,6 +42,10 @@ const MIN_DETECTION_CONFIDENCE = 0.4
 // analyzed for its first MAX_FRAMES_TO_SCAN frames at the recorded frame
 // rate; a smarter "find the swing window first" pass is a future refinement.
 const MAX_FRAMES_TO_SCAN = 240
+// Fraction of real-time to play the clip during analysis (see the rVFC scan
+// loop). Slower playback = more frames get inference run on them = denser
+// sampling of the fast flight.
+const PLAYBACK_RATE_FOR_ANALYSIS = 0.25
 
 let modelPromise: ReturnType<typeof YOLO.load> | null = null
 
@@ -226,6 +230,12 @@ export async function detectBallTrack(
       video.onended = finish
       video.muted = true
       video.currentTime = 0
+      // Play slower than real time so inference can run on (close to) every
+      // presented frame instead of dropping most of them. The fast flight of
+      // a spike lasts only ~0.1-0.2s; at 1x we caught 1-2 frames of it and
+      // often missed the true peak. mediaTime stays the real per-frame
+      // timestamp, so only the wall-clock analysis time grows (~4x).
+      video.playbackRate = PLAYBACK_RATE_FOR_ANALYSIS
       video.play().then(() => requestVideoFrameCallback(onFrame)).catch(finish)
     })
   } else {

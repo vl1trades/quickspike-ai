@@ -1,3 +1,4 @@
+import { FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabaseClient'
 
 export type AttemptType = 'serve' | 'spike' | 'hit'
@@ -33,7 +34,27 @@ export async function submitAttempt(input: SubmitAttemptInput): Promise<Attempt>
   const { data, error } = await supabase.functions.invoke<{ attempt: Attempt }>('submit-attempt', {
     body: input,
   })
-  if (error) throw error
+  if (error) {
+    // supabase-js collapses any non-2xx into a generic "returned a non-2xx
+    // status code". Read the actual status/body so the user (and we) see the
+    // real reason instead of a mystery.
+    if (error instanceof FunctionsHttpError) {
+      const status: number | undefined = error.context?.status
+      const serverMessage: string = await error.context.text().catch(() => '')
+      if (status === 429) {
+        throw new Error('Give it a few seconds between recordings, then try again.')
+      }
+      if (status === 400) {
+        throw new Error(
+          serverMessage.includes('plausible')
+            ? 'That reading came out implausibly high — likely a tracking glitch. Record it again.'
+            : serverMessage || 'The attempt was rejected.',
+        )
+      }
+      throw new Error(serverMessage || `Submit failed (status ${status ?? 'unknown'}).`)
+    }
+    throw error
+  }
   if (!data) throw new Error('No response from submit-attempt')
   return data.attempt
 }

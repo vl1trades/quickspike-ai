@@ -100,24 +100,54 @@ function fitVelocityMagnitude(times: number[], positions: number[][]): number {
   return Math.sqrt(sumSquaredVelocity)
 }
 
+const ROBUST_PEAK_PERCENTILE = 0.9
+// Below this many windows there's nothing to reject, so use the plain max.
+const MIN_WINDOWS_FOR_PERCENTILE = 5
+
 // Peak speed across a trajectory, not the whole-track average. "How hard did
 // you hit" means the ball's fastest moment right off the hand (what a radar
 // gun reports), but a clip also contains the slow windup and the ball
 // decelerating/dropping — averaging all of it together systematically
 // under-reports the number users care about. This slides a short window
 // (3 points where available, so noise is smoothed by a small least-squares
-// fit rather than trusting a single raw pair) and returns the fastest
-// window. Degrades to the single all-points window for very short tracks.
+// fit rather than trusting a single raw pair) and returns a HIGH PERCENTILE
+// of the window speeds rather than the absolute max: single-camera depth is
+// jittery, and the true max window is often a noise spike (a lone bad frame
+// read as a huge velocity). The 90th percentile still reflects the genuine
+// fast phase while discarding the one or two inflated outliers. Falls back to
+// max when there are too few windows to have outliers to reject.
 function peakSpeedMetersPerSecond(times: number[], positions: number[][]): number {
   const n = times.length
   const windowSize = Math.min(3, n)
-  let peak = 0
+  const windowSpeeds: number[] = []
   for (let start = 0; start + windowSize <= n; start++) {
     const windowTimes = times.slice(start, start + windowSize)
     const windowPositions = positions.slice(start, start + windowSize)
-    peak = Math.max(peak, fitVelocityMagnitude(windowTimes, windowPositions))
+    windowSpeeds.push(fitVelocityMagnitude(windowTimes, windowPositions))
   }
-  return peak
+
+  if (windowSpeeds.length === 0) return 0
+  if (windowSpeeds.length < MIN_WINDOWS_FOR_PERCENTILE) {
+    return Math.max(...windowSpeeds)
+  }
+
+  windowSpeeds.sort((a, b) => a - b)
+  const index = Math.floor(ROBUST_PEAK_PERCENTILE * (windowSpeeds.length - 1))
+  return windowSpeeds[index]
+}
+
+// Small median filter over a numeric series — removes single-sample spikes
+// without smearing the underlying trend the way a mean would. Used to tame
+// box-width jitter before it's turned into depth (see estimateSpeedFromTrack3D).
+function medianSmooth(values: number[], windowSize = 3): number[] {
+  if (values.length < windowSize) return values.slice()
+  const half = Math.floor(windowSize / 2)
+  return values.map((_, i) => {
+    const start = Math.max(0, i - half)
+    const end = Math.min(values.length, i + half + 1)
+    const window = values.slice(start, end).sort((a, b) => a - b)
+    return window[Math.floor(window.length / 2)]
+  })
 }
 
 function confidenceFromGaps(times: number[]): { avgGap: number; confidence: 'high' | 'low' } {
@@ -255,8 +285,14 @@ export function estimateSpeedFromTrack3D(
 
   const sorted = [...sightings].sort((a, b) => a.timestampSeconds - b.timestampSeconds)
   const times = sorted.map((s) => s.timestampSeconds)
-  const positions = sorted.map((s) => {
-    const p = projectTo3D(s, calibration, realDiameterMeters)
+
+  // Depth is z ∝ 1/boxWidth, so box-width jitter (motion blur, the ball
+  // rotating, loose detections) is the single biggest noise source in the 3D
+  // position. Median-smooth the width series first to drop lone spikes before
+  // they blow up into large depth (and therefore x/y) errors.
+  const smoothedWidths = medianSmooth(sorted.map((s) => s.boxWidthPixels))
+  const positions = sorted.map((s, i) => {
+    const p = projectTo3D({ ...s, boxWidthPixels: smoothedWidths[i] }, calibration, realDiameterMeters)
     return [p.x, p.y, p.z]
   })
 

@@ -203,6 +203,24 @@ describe('estimateSpeedFromTrack3D', () => {
     expect(result.speedMetersPerSecond).toBeCloseTo(Math.hypot(4, 0, 6), 6)
   })
 
+  it('rejects a single noisy frame instead of reporting it as the peak', () => {
+    // A dense, steady 6 m/s track with one corrupted detection: the ball's
+    // box width on a single frame reads half its true size (a common jitter
+    // from motion blur / a loose box), which would spike that frame's depth
+    // and, without smoothing, produce a large false velocity that the old
+    // "max window" estimator would report as the peak. Median-smoothing the
+    // width series plus the robust (percentile) peak should keep the result
+    // at the true speed.
+    const denseTimestamps = Array.from({ length: 12 }, (_, i) => i / 240)
+    const sightings = projectSynthetic({ x: 0, y: 0, z: 4 }, { x: 6, y: 0, z: 0 }, denseTimestamps)
+    sightings[6].boxWidthPixels /= 2 // corrupt one frame
+
+    const result = estimateSpeedFromTrack3D(sightings, calibration)
+
+    expect(result.speedMetersPerSecond).toBeCloseTo(6, 3)
+    expect(result.speedMetersPerSecond).toBeLessThan(20) // nowhere near the outlier-inflated value
+  })
+
   it('throws with fewer than two sightings', () => {
     const [sighting] = projectSynthetic({ x: 0, y: 0, z: 4 }, { x: 0, y: 0, z: 0 }, [0])
     expect(() => estimateSpeedFromTrack3D([sighting], calibration)).toThrow()
