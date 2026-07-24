@@ -24,6 +24,17 @@ import {
   type SpeedEstimate,
 } from './speedCalc'
 
+// Minimal local typing for requestVideoFrameCallback so the code doesn't
+// depend on the TS DOM lib version shipping it. Only the fields used here.
+interface VideoFrameMetadata {
+  mediaTime: number
+}
+type VideoWithFrameCallback = HTMLVideoElement & {
+  requestVideoFrameCallback?: (
+    callback: (now: number, metadata: VideoFrameMetadata) => void,
+  ) => number
+}
+
 const MODEL_URL = '/models/ball-detector.tflite'
 const MIN_DETECTION_CONFIDENCE = 0.4
 // Bounds inference cost on long/high-fps clips — generous for a single
@@ -154,40 +165,83 @@ export async function detectBallTrack(
   }
 
   const canvas = document.createElement('canvas')
-  const stepSeconds = 1 / frameRateHint
   const detections: BallSightingWithSize[] = []
   const confidences: number[] = []
   let maxConfidenceSeen = 0
+  let framesScanned = 0
 
-  let t = 0
-  let frameCount = 0
-  while (t <= clip.durationSeconds && frameCount < MAX_FRAMES_TO_SCAN) {
-    await seekToTimestamp(clip.video, t)
+  // Shared per-frame work: draw the current video frame, detect, record.
+  const processFrame = async (timestampSeconds: number) => {
     drawFrameToCanvas(clip.video, canvas)
-
     const results = await model.predict(canvas)
     const boxes = results.boxes ?? []
     for (const box of boxes) {
       if (box.conf > maxConfidenceSeen) maxConfidenceSeen = box.conf
     }
-
     const best = boxes.filter((box) => box.conf >= MIN_DETECTION_CONFIDENCE).sort((a, b) => b.conf - a.conf)[0]
     if (best) {
       detections.push({
-        timestampSeconds: t,
+        timestampSeconds,
         pixelX: (best.x1 + best.x2) / 2,
         pixelY: (best.y1 + best.y2) / 2,
         boxWidthPixels: best.x2 - best.x1,
       })
       confidences.push(best.conf)
     }
+    framesScanned += 1
+  }
 
-    t += stepSeconds
-    frameCount += 1
+  const video = clip.video as VideoWithFrameCallback
+  const requestVideoFrameCallback = video.requestVideoFrameCallback?.bind(video)
+
+  if (requestVideoFrameCallback) {
+    // Primary path: play the clip and grab frames as they're presented via
+    // requestVideoFrameCallback. No seeking and no dependence on the clip's
+    // reported duration — both of which are unreliable for MediaRecorder
+    // blobs on iOS/WebKit, which is what made an iPhone recording scan only
+    // a single frame. `metadata.mediaTime` is each frame's exact presentation
+    // time, so timestamps stay accurate even though we only sample as fast as
+    // inference keeps up (missing some frames is fine — the speed math needs
+    // a well-timed trajectory, not every frame).
+    await new Promise<void>((resolve) => {
+      let finished = false
+      const finish = () => {
+        if (finished) return
+        finished = true
+        video.pause()
+        resolve()
+      }
+      const onFrame = (_now: number, metadata: VideoFrameMetadata) => {
+        if (finished) return
+        if (framesScanned >= MAX_FRAMES_TO_SCAN) {
+          finish()
+          return
+        }
+        void processFrame(metadata.mediaTime).then(() => {
+          if (finished) return
+          if (video.ended) finish()
+          else requestVideoFrameCallback(onFrame)
+        })
+      }
+      video.onended = finish
+      video.muted = true
+      video.currentTime = 0
+      video.play().then(() => requestVideoFrameCallback(onFrame)).catch(finish)
+    })
+  } else {
+    // Fallback for browsers without requestVideoFrameCallback: step by
+    // seeking against the reported duration (reliable on desktop Chrome).
+    const stepSeconds = 1 / frameRateHint
+    let t = 0
+    while (t <= clip.durationSeconds && framesScanned < MAX_FRAMES_TO_SCAN) {
+      await seekToTimestamp(clip.video, t)
+      await processFrame(t)
+      t += stepSeconds
+    }
   }
 
   const diagnostics: DetectionDiagnostics = {
-    framesScanned: frameCount,
+    framesScanned,
     detectionsFound: detections.length,
     maxConfidenceSeen,
     modelLoadError: null,

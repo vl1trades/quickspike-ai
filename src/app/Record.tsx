@@ -14,10 +14,13 @@ import type { CameraCalibration } from '../inference/speedCalc'
 import { uploadClip } from '../api/storage'
 import { submitAttempt, type AttemptType } from '../api/attempts'
 
+// 'hit' is intentionally omitted from the UI — it's the same action as a
+// spike, so offering both just confused the choice. The DB check constraint
+// and leaderboard scopes still allow 'hit' for any historical rows, but new
+// attempts are only ever 'serve' or 'spike'.
 const ATTEMPT_TYPES: { value: AttemptType; label: string }[] = [
   { value: 'serve', label: 'Serve' },
   { value: 'spike', label: 'Spike / Attack' },
-  { value: 'hit', label: 'Hit' },
 ]
 
 // Assumed sampling rate for uploaded files, since there's no reliable,
