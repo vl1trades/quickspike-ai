@@ -21,10 +21,12 @@ const PAD = { top: 24, right: 16, bottom: 28, left: 40 }
 
 interface Props {
   points: SpeedPoint[]
+  /** Unit label for the emphasized latest reading, e.g. "mph" or "km/h". */
+  unitLabel?: string
   formatDate?: (ms: number) => string
 }
 
-export function SpeedTrendChart({ points, formatDate }: Props) {
+export function SpeedTrendChart({ points, unitLabel = 'mph', formatDate }: Props) {
   if (points.length === 0) {
     return <p style={{ color: COLORS.muted }}>No attempts yet — record one to start your trend.</p>
   }
@@ -98,7 +100,7 @@ export function SpeedTrendChart({ points, formatDate }: Props) {
         fontWeight={700}
         fill={COLORS.ink}
       >
-        {Math.round(points[lastIndex].speedMph)} mph
+        {Math.round(points[lastIndex].speedMph)} {unitLabel}
       </text>
 
       {/* Date range on the x-axis ends. */}

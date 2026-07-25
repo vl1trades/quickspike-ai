@@ -3,9 +3,13 @@ import { Link, useParams } from 'react-router-dom'
 import { getAttempt, type Attempt } from '../api/attempts'
 import { supabase } from '../lib/supabaseClient'
 import { SpeedCard, exportSpeedCardBlob } from '../components/SpeedCard'
+import { UnitToggle } from '../components/UnitToggle'
+import { useSpeedUnit } from '../lib/SpeedUnitContext'
+import { formatSpeed } from '../lib/units'
 
 export function Result() {
   const { attemptId } = useParams<{ attemptId: string }>()
+  const { unit } = useSpeedUnit()
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sharing, setSharing] = useState(false)
@@ -27,6 +31,7 @@ export function Result() {
         speedMph: attempt.estimated_speed_mph,
         attemptType: attempt.attempt_type,
         isPr: attempt.is_pr,
+        unit,
       })
       // Clip link is a 10-minute signed URL (see generate-share-card) — fine
       // for sharing to a chat right now, not durable enough for a social
@@ -35,7 +40,7 @@ export function Result() {
         body: { attemptId: attempt.id },
       })
 
-      const shareText = `${Math.round(attempt.estimated_speed_mph)} mph ${attempt.attempt_type} on QuickSpike${data?.clipUrl ? ` — clip: ${data.clipUrl}` : ''}`
+      const shareText = `${formatSpeed(attempt.estimated_speed_mph, unit)} ${attempt.attempt_type} on QuickSpike${data?.clipUrl ? ` — clip: ${data.clipUrl}` : ''}`
 
       if (imageBlob && navigator.canShare?.({ files: [new File([imageBlob], 'speedcard.png', { type: 'image/png' })] })) {
         await navigator.share({
@@ -60,6 +65,10 @@ export function Result() {
 
   return (
     <div style={{ maxWidth: 420, margin: '0 auto', padding: 16, fontFamily: 'system-ui, sans-serif', textAlign: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+        <UnitToggle />
+      </div>
+
       {attempt.is_pr && <h2 style={{ color: '#f59e0b' }}>New Personal Record!</h2>}
 
       <SpeedCard
@@ -67,6 +76,7 @@ export function Result() {
           speedMph: attempt.estimated_speed_mph,
           attemptType: attempt.attempt_type,
           isPr: attempt.is_pr,
+          unit,
         }}
       />
 

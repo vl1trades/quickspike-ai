@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 import type { AttemptType } from '../api/attempts'
+import { toDisplaySpeed, unitLabel, type SpeedUnit } from '../lib/units'
 
 export interface SpeedCardData {
   speedMph: number
   attemptType: AttemptType
   isPr: boolean
+  unit: SpeedUnit
 }
 
 const CARD_WIDTH = 600
@@ -29,11 +31,11 @@ export function drawSpeedCard(canvas: HTMLCanvasElement, data: SpeedCardData) {
 
   ctx.fillStyle = '#ffffff'
   ctx.font = 'bold 120px system-ui, sans-serif'
-  ctx.fillText(Math.round(data.speedMph).toString(), CARD_WIDTH / 2, 320)
+  ctx.fillText(Math.round(toDisplaySpeed(data.speedMph, data.unit)).toString(), CARD_WIDTH / 2, 320)
 
   ctx.fillStyle = '#94a3b8'
   ctx.font = '32px system-ui, sans-serif'
-  ctx.fillText('mph', CARD_WIDTH / 2, 380)
+  ctx.fillText(unitLabel(data.unit), CARD_WIDTH / 2, 380)
 
   if (data.isPr) {
     ctx.fillStyle = '#facc15'

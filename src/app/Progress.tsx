@@ -8,6 +8,9 @@ import {
   speedSeries,
 } from '../lib/progressStats'
 import { SpeedTrendChart } from '../components/SpeedTrendChart'
+import { UnitToggle } from '../components/UnitToggle'
+import { useSpeedUnit } from '../lib/SpeedUnitContext'
+import { toDisplaySpeed, unitLabel } from '../lib/units'
 
 type TypeFilter = 'all' | AttemptType
 
@@ -33,6 +36,7 @@ function formatDateTime(iso: string): string {
 }
 
 export function Progress() {
+  const { unit } = useSpeedUnit()
   const [attempts, setAttempts] = useState<Attempt[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<TypeFilter>('all')
@@ -60,7 +64,10 @@ export function Progress() {
     <div style={{ maxWidth: 720, margin: '0 auto', padding: 16, fontFamily: 'system-ui, sans-serif' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <h1 style={{ margin: 0 }}>Progress</h1>
-        <Link to="/record">Record</Link>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <UnitToggle />
+          <Link to="/record">Record</Link>
+        </div>
       </div>
 
       {attempts.length === 0 ? (
@@ -80,7 +87,8 @@ export function Progress() {
                   {TYPE_LABEL[type] ?? type} best
                 </div>
                 <div style={{ fontSize: 28, fontWeight: 800, color: '#1f2937' }}>
-                  {Math.round(best)} <span style={{ fontSize: 14, fontWeight: 600, color: '#6b7280' }}>mph</span>
+                  {Math.round(toDisplaySpeed(best, unit))}{' '}
+                  <span style={{ fontSize: 14, fontWeight: 600, color: '#6b7280' }}>{unitLabel(unit)}</span>
                 </div>
               </div>
             ))}
@@ -89,7 +97,10 @@ export function Progress() {
           {/* vs. last session */}
           {comparison && (
             <p style={{ marginBottom: 16, fontSize: 15 }}>
-              Best this session: <strong>{Math.round(comparison.latestBestMph)} mph</strong>{' '}
+              Best this session:{' '}
+              <strong>
+                {Math.round(toDisplaySpeed(comparison.latestBestMph, unit))} {unitLabel(unit)}
+              </strong>{' '}
               <span
                 style={{
                   color: comparison.deltaMph >= 0 ? '#1a7a3a' : '#b45309',
@@ -97,7 +108,7 @@ export function Progress() {
                 }}
               >
                 ({comparison.deltaMph >= 0 ? '+' : ''}
-                {Math.round(comparison.deltaMph)} vs. last session)
+                {Math.round(toDisplaySpeed(comparison.deltaMph, unit))} vs. last session)
               </span>
             </p>
           )}
@@ -126,7 +137,11 @@ export function Progress() {
           {/* Trend */}
           <section style={{ marginBottom: 24 }}>
             <h2 style={{ fontSize: 15, color: '#374151' }}>Speed trend</h2>
-            <SpeedTrendChart points={series} formatDate={formatDay} />
+            <SpeedTrendChart
+              points={series.map((p) => ({ timestampMs: p.timestampMs, speedMph: toDisplaySpeed(p.speedMph, unit) }))}
+              unitLabel={unitLabel(unit)}
+              formatDate={formatDay}
+            />
           </section>
 
           {/* History */}
@@ -150,7 +165,9 @@ export function Progress() {
                     }}
                   >
                     <span>
-                      <strong style={{ fontSize: 18 }}>{Math.round(a.estimated_speed_mph)} mph</strong>{' '}
+                      <strong style={{ fontSize: 18 }}>
+                        {Math.round(toDisplaySpeed(a.estimated_speed_mph, unit))} {unitLabel(unit)}
+                      </strong>{' '}
                       <span style={{ color: '#6b7280' }}>{TYPE_LABEL[a.attempt_type] ?? a.attempt_type}</span>
                       {a.is_pr && (
                         <span style={{ marginLeft: 8, color: '#f59e0b', fontWeight: 700, fontSize: 13 }}>★ PR</span>
