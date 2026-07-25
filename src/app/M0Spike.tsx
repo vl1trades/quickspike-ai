@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useCameraCapture } from '../capture/useCameraCapture'
-import { loadClip, type LoadedClip } from '../capture/frameExtractor'
+import { loadClip, measureTimelineFrameRate, type LoadedClip } from '../capture/frameExtractor'
 import { BallMarker } from '../components/BallMarker'
 import type { SpeedEstimate } from '../inference/speedCalc'
 
@@ -16,6 +16,12 @@ export function M0Spike() {
   const capture = useCameraCapture()
   const [clip, setClip] = useState<LoadedClip | null>(null)
   const [recordedSettings, setRecordedSettings] = useState<MediaTrackSettings | null>(null)
+  // `track.getSettings().frameRate` is optional per spec and several mobile
+  // browsers omit it, so it can't be trusted alone — measuring actual
+  // presented frames (same technique the upload path uses, see
+  // capture/frameExtractor.ts) gives a real number regardless.
+  const [measuredFrameRate, setMeasuredFrameRate] = useState<number | null>(null)
+  const [measuringFrameRate, setMeasuringFrameRate] = useState(false)
   const [result, setResult] = useState<SpeedEstimate | null>(null)
 
   const handleStopRecording = async () => {
@@ -25,6 +31,11 @@ export function M0Spike() {
     const loaded = await loadClip(recorded.blob)
     setClip(loaded)
     setResult(null)
+    setMeasuredFrameRate(null)
+    setMeasuringFrameRate(true)
+    const measured = await measureTimelineFrameRate(loaded)
+    setMeasuredFrameRate(measured)
+    setMeasuringFrameRate(false)
   }
 
   return (
@@ -54,16 +65,23 @@ export function M0Spike() {
       {clip && (
         <>
           <p>
-            Duration: {clip.durationSeconds.toFixed(2)}s — Negotiated:{' '}
-            {recordedSettings?.frameRate ?? 'unknown'}fps @ {recordedSettings?.width}x{recordedSettings?.height}
-            {recordedSettings && recordedSettings.frameRate && recordedSettings.frameRate < 120 && (
+            Duration: {clip.durationSeconds.toFixed(2)}s @ {recordedSettings?.width}x{recordedSettings?.height}
+            <br />
+            Reported: {recordedSettings?.frameRate ?? 'unknown (browser did not report it)'}fps
+            <br />
+            Measured:{' '}
+            {measuringFrameRate
+              ? 'measuring…'
+              : (measuredFrameRate ?? 'unavailable (no requestVideoFrameCallback on this browser)')}
+            {typeof measuredFrameRate === 'number' ? 'fps' : ''}
+            {typeof measuredFrameRate === 'number' && measuredFrameRate < 120 && (
               <strong style={{ color: '#b45309' }}> — below the 120fps high-confidence floor</strong>
             )}
           </p>
 
           <BallMarker
             clip={clip}
-            frameRateHint={recordedSettings?.frameRate ?? 30}
+            frameRateHint={measuredFrameRate ?? recordedSettings?.frameRate ?? 30}
             onCompute={setResult}
           />
 

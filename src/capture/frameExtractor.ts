@@ -4,10 +4,23 @@
 // imprecision is itself one of the things M0 is meant to surface, not
 // something to hide behind a smoother abstraction.
 
+import { estimateTimelineFrameRate } from '../inference/timeScale'
+
 export interface LoadedClip {
   video: HTMLVideoElement
   durationSeconds: number
   objectUrl: string
+}
+
+// Minimal local typing for requestVideoFrameCallback so the code doesn't
+// depend on the TS DOM lib version shipping it. Only the fields used here.
+export interface VideoFrameMetadata {
+  mediaTime: number
+}
+export type VideoWithFrameCallback = HTMLVideoElement & {
+  requestVideoFrameCallback?: (
+    callback: (now: number, metadata: VideoFrameMetadata) => void,
+  ) => number
 }
 
 // How long to wait for the duration-recovery seek (below) before giving up.
@@ -74,6 +87,79 @@ export function loadClip(blob: Blob): Promise<LoadedClip> {
       }, DURATION_RECOVERY_TIMEOUT_MS)
     }
   })
+}
+
+// How many presented frames to sample before deciding the timeline rate.
+// The estimate only needs the smallest gap between consecutive frames, so a
+// short run is plenty; the cost of a longer one is real wall-clock time in
+// front of the user (see the playback rate below).
+const TIMELINE_PROBE_FRAMES = 16
+// Give up rather than stall the analysis if playback never starts or the
+// clip is shorter than the probe wants.
+const TIMELINE_PROBE_TIMEOUT_MS = 4000
+// Play slower than real time for the same reason detectBallTrack does:
+// requestVideoFrameCallback fires per *composited* frame, so a 240fps clip
+// played at 1x on a 60Hz display only ever presents every 4th frame and would
+// measure as 60fps. At 0.25x, 240 media-frames per second arrive at 60/s —
+// slow enough for the display to present each one.
+const TIMELINE_PROBE_PLAYBACK_RATE = 0.25
+
+/**
+ * Measures how fast the clip's own timeline advances, in frames per second.
+ *
+ * This is NOT necessarily the rate the footage was shot at — that's the whole
+ * point (see inference/timeScale.ts). It's the denominator of the slow-motion
+ * correction, and it has to be measured because the same 240fps Slo-Mo
+ * recording reaches the browser as either a 30fps-timeline clip or a genuine
+ * 240fps one depending on how it was exported.
+ *
+ * Runs no inference, so it keeps up with playback and sees essentially every
+ * presented frame. Returns null on browsers without requestVideoFrameCallback
+ * (there's no reliable per-frame timestamp to measure) or if playback fails;
+ * callers fall back to an assumed rate.
+ */
+export async function measureTimelineFrameRate(clip: LoadedClip): Promise<number | null> {
+  const video = clip.video as VideoWithFrameCallback
+  const requestVideoFrameCallback = video.requestVideoFrameCallback?.bind(video)
+  if (!requestVideoFrameCallback) return null
+
+  const previousPlaybackRate = video.playbackRate
+  const timestamps: number[] = []
+
+  await new Promise<void>((resolve) => {
+    let finished = false
+    const finish = () => {
+      if (finished) return
+      finished = true
+      clearTimeout(timeoutId)
+      video.pause()
+      video.playbackRate = previousPlaybackRate
+      video.currentTime = 0
+      resolve()
+    }
+    const timeoutId = setTimeout(finish, TIMELINE_PROBE_TIMEOUT_MS)
+
+    const onFrame = (_now: number, metadata: VideoFrameMetadata) => {
+      if (finished) return
+      timestamps.push(metadata.mediaTime)
+      if (timestamps.length >= TIMELINE_PROBE_FRAMES || video.ended) {
+        finish()
+        return
+      }
+      requestVideoFrameCallback(onFrame)
+    }
+
+    video.onended = finish
+    video.muted = true
+    video.currentTime = 0
+    video.playbackRate = TIMELINE_PROBE_PLAYBACK_RATE
+    video
+      .play()
+      .then(() => requestVideoFrameCallback(onFrame))
+      .catch(finish)
+  })
+
+  return estimateTimelineFrameRate(timestamps)
 }
 
 export function releaseClip(clip: LoadedClip): void {

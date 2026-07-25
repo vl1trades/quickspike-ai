@@ -11,7 +11,15 @@
 // (LiteRT.js for .tflite, ONNX Runtime Web for .onnx) automatically from the
 // file extension — see training/README.md for the full story.
 import { YOLO } from '@ultralytics/yolo'
-import { drawFrameToCanvas, seekToTimestamp, type LoadedClip } from '../capture/frameExtractor'
+import {
+  drawFrameToCanvas,
+  measureTimelineFrameRate,
+  seekToTimestamp,
+  type LoadedClip,
+  type VideoFrameMetadata,
+  type VideoWithFrameCallback,
+} from '../capture/frameExtractor'
+import { slowMotionTimeScale } from './timeScale'
 import {
   REGULATION_VOLLEYBALL_DIAMETER_METERS,
   estimateFocalLengthPixels,
@@ -23,17 +31,6 @@ import {
   type CameraCalibration,
   type SpeedEstimate,
 } from './speedCalc'
-
-// Minimal local typing for requestVideoFrameCallback so the code doesn't
-// depend on the TS DOM lib version shipping it. Only the fields used here.
-interface VideoFrameMetadata {
-  mediaTime: number
-}
-type VideoWithFrameCallback = HTMLVideoElement & {
-  requestVideoFrameCallback?: (
-    callback: (now: number, metadata: VideoFrameMetadata) => void,
-  ) => number
-}
 
 const MODEL_URL = '/models/ball-detector.tflite'
 const MIN_DETECTION_CONFIDENCE = 0.4
@@ -132,9 +129,25 @@ export interface DetectedTrack {
   fallbackCalibration2D: CalibrationReference
 }
 
+// How the clip's own timeline was mapped onto real elapsed time. Surfaced
+// because it silently scales every speed the app reports: if a Slo-Mo clip's
+// timeline rate is misread, the number is wrong by that exact factor and
+// nothing else in the pipeline would show it. See inference/timeScale.ts.
+export interface ClipTiming {
+  /** Measured from the clip; null when it couldn't be measured. */
+  measuredTimelineFrameRate: number | null
+  /** Whichever rate was actually used — measured, or the caller's fallback. */
+  timelineFrameRate: number
+  /** Rate the footage was shot at, as declared by the caller. */
+  captureFrameRate: number
+  /** Multiplier applied to every timestamp. 1 means no correction. */
+  timeScale: number
+}
+
 export interface DetectionDiagnostics {
   framesScanned: number
   detectionsFound: number
+  timing: ClipTiming
   // Highest confidence seen across every scanned frame, even ones that
   // didn't clear MIN_DETECTION_CONFIDENCE — this is what tells apart "the
   // model saw something faint and got filtered out" (tune the threshold)
@@ -149,10 +162,27 @@ export interface DetectBallTrackResult {
   diagnostics: DetectionDiagnostics
 }
 
+export interface ClipAnalysisOptions {
+  /**
+   * The rate the footage was actually shot at — 240 for iPhone Slo-Mo, 30 for
+   * ordinary video. Together with the clip's measured timeline rate this
+   * undoes baked-in slow motion (see inference/timeScale.ts); when the two
+   * match, nothing is corrected.
+   */
+  captureFrameRate: number
+  /**
+   * Timeline rate to assume when it can't be measured (no
+   * requestVideoFrameCallback), where it also sets the seek step size.
+   */
+  timelineFrameRateFallback: number
+}
+
 export async function detectBallTrack(
   clip: LoadedClip,
-  frameRateHint: number,
+  options: ClipAnalysisOptions,
 ): Promise<DetectBallTrackResult> {
+  const { captureFrameRate, timelineFrameRateFallback } = options
+
   let model: Awaited<ReturnType<typeof getModel>>
   try {
     model = await getModel()
@@ -162,10 +192,30 @@ export async function detectBallTrack(
       diagnostics: {
         framesScanned: 0,
         detectionsFound: 0,
+        timing: {
+          measuredTimelineFrameRate: null,
+          timelineFrameRate: timelineFrameRateFallback,
+          captureFrameRate,
+          timeScale: slowMotionTimeScale(timelineFrameRateFallback, captureFrameRate),
+        },
         maxConfidenceSeen: 0,
         modelLoadError: err instanceof Error ? err.message : 'Could not load the detection model',
       },
     }
+  }
+
+  // Measure before scanning: the scan's own frame timestamps can't be used
+  // for this, because inference is far slower than playback and drops most
+  // frames — the gaps it sees reflect how fast the model runs, not how fast
+  // the clip's timeline advances.
+  const measuredTimelineFrameRate = await measureTimelineFrameRate(clip)
+  const timelineFrameRate = measuredTimelineFrameRate ?? timelineFrameRateFallback
+  const timeScale = slowMotionTimeScale(timelineFrameRate, captureFrameRate)
+  const timing: ClipTiming = {
+    measuredTimelineFrameRate,
+    timelineFrameRate,
+    captureFrameRate,
+    timeScale,
   }
 
   const canvas = document.createElement('canvas')
@@ -175,7 +225,10 @@ export async function detectBallTrack(
   let framesScanned = 0
 
   // Shared per-frame work: draw the current video frame, detect, record.
-  const processFrame = async (timestampSeconds: number) => {
+  // Timestamps are stored in REAL seconds, not the clip's own timeline —
+  // everything downstream divides by them, so the correction has to happen
+  // here rather than being left for the speed math to know about.
+  const processFrame = async (mediaTimeSeconds: number) => {
     drawFrameToCanvas(clip.video, canvas)
     const results = await model.predict(canvas)
     const boxes = results.boxes ?? []
@@ -185,7 +238,7 @@ export async function detectBallTrack(
     const best = boxes.filter((box) => box.conf >= MIN_DETECTION_CONFIDENCE).sort((a, b) => b.conf - a.conf)[0]
     if (best) {
       detections.push({
-        timestampSeconds,
+        timestampSeconds: mediaTimeSeconds * timeScale,
         pixelX: (best.x1 + best.x2) / 2,
         pixelY: (best.y1 + best.y2) / 2,
         boxWidthPixels: best.x2 - best.x1,
@@ -241,7 +294,8 @@ export async function detectBallTrack(
   } else {
     // Fallback for browsers without requestVideoFrameCallback: step by
     // seeking against the reported duration (reliable on desktop Chrome).
-    const stepSeconds = 1 / frameRateHint
+    // Steps are in timeline seconds — processFrame converts to real time.
+    const stepSeconds = 1 / timelineFrameRate
     let t = 0
     while (t <= clip.durationSeconds && framesScanned < MAX_FRAMES_TO_SCAN) {
       await seekToTimestamp(clip.video, t)
@@ -253,6 +307,7 @@ export async function detectBallTrack(
   const diagnostics: DetectionDiagnostics = {
     framesScanned,
     detectionsFound: detections.length,
+    timing,
     maxConfidenceSeen,
     modelLoadError: null,
   }
@@ -289,10 +344,10 @@ export interface EstimateFromClipResult {
 // 2D pixel-displacement math, calibrated from the ball's own box width.
 export async function estimateSpeedFromClip(
   clip: LoadedClip,
-  frameRateHint: number,
+  options: ClipAnalysisOptions,
   calibration?: CameraCalibration,
 ): Promise<EstimateFromClipResult> {
-  const { track, diagnostics } = await detectBallTrack(clip, frameRateHint)
+  const { track, diagnostics } = await detectBallTrack(clip, options)
   if (!track) return { estimate: null, diagnostics }
 
   if (calibration) {

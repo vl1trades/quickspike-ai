@@ -8,6 +8,8 @@ import {
   calibrateFocalLength,
   estimateSpeedFromClip,
   preloadBallDetector,
+  type ClipAnalysisOptions,
+  type ClipTiming,
   type DetectionDiagnostics,
 } from '../inference/ballDetector'
 import type { CameraCalibration } from '../inference/speedCalc'
@@ -23,14 +25,18 @@ const ATTEMPT_TYPES: { value: AttemptType; label: string }[] = [
   { value: 'spike', label: 'Spike / Attack' },
 ]
 
-// Assumed sampling rate for uploaded files, since there's no reliable,
-// cheap way to read a video file's actual encoded frame rate in the
-// browser (unlike live capture, where getUserMedia reports it directly via
-// MediaTrackSettings). This is deliberately conservative — most consumer
-// footage is 30fps — and will typically land uploaded clips in the
-// low-confidence band, which is honest given we don't actually know the
-// source frame rate.
-const ASSUMED_UPLOAD_FRAME_RATE = 30
+// Rates an uploaded clip could have been SHOT at. This is the one thing the
+// app genuinely can't work out for itself: a phone's 240fps Slo-Mo usually
+// reaches the browser laid out on an ordinary 30fps timeline, and nothing in
+// the file distinguishes that from real-time 30fps footage. Getting it wrong
+// scales the reported speed by the ratio (a 240fps clip read as 30fps comes
+// out 8x low), so it's asked rather than guessed. The *timeline* rate — the
+// other half of the correction — is measured from the clip itself; see
+// inference/timeScale.ts.
+const UPLOAD_CAPTURE_FRAME_RATES = [30, 60, 120, 240]
+// Only used when the timeline rate can't be measured (browsers without
+// requestVideoFrameCallback). Most consumer footage plays back at 30fps.
+const UPLOAD_TIMELINE_FRAME_RATE_FALLBACK = 30
 
 // Arm's length — easy for anyone to reproduce consistently without a tape
 // measure, which is what a focal-length calibration measurement needs.
@@ -55,7 +61,9 @@ export function Record() {
   const [attemptType, setAttemptType] = useState<AttemptType>('serve')
   const [clip, setClip] = useState<LoadedClip | null>(null)
   const [isUpload, setIsUpload] = useState(false)
+  const [uploadCaptureFrameRate, setUploadCaptureFrameRate] = useState(UPLOAD_CAPTURE_FRAME_RATES[0])
   const [autoDetecting, setAutoDetecting] = useState(false)
+  const [timing, setTiming] = useState<ClipTiming | null>(null)
   const [detectionFailure, setDetectionFailure] = useState<DetectionDiagnostics | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -69,6 +77,7 @@ export function Record() {
   const reset = () => {
     setClip(null)
     setDetectionFailure(null)
+    setTiming(null)
     setError(null)
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
@@ -112,12 +121,13 @@ export function Record() {
   // approximation regardless of whether a calibration happens to be cached.
   const processClip = async (
     blob: Blob,
-    frameRateHint: number,
+    analysisOptions: ClipAnalysisOptions,
     deviceFrameRate: number | undefined,
     useLiveCalibration: boolean,
   ) => {
     setError(null)
     setDetectionFailure(null)
+    setTiming(null)
 
     let loaded: LoadedClip
     try {
@@ -140,13 +150,14 @@ export function Record() {
     setAutoDetecting(true)
     let result: Awaited<ReturnType<typeof estimateSpeedFromClip>>
     try {
-      result = await estimateSpeedFromClip(loaded, frameRateHint, calibration)
+      result = await estimateSpeedFromClip(loaded, analysisOptions, calibration)
     } catch (err) {
       setAutoDetecting(false)
       setError(err instanceof Error ? err.message : 'Ball detection crashed unexpectedly')
       return
     }
     setAutoDetecting(false)
+    setTiming(result.diagnostics.timing)
 
     if (!result.estimate) {
       setDetectionFailure(result.diagnostics)
@@ -177,14 +188,30 @@ export function Record() {
     setIsUpload(false)
     const fps = recorded.settings.frameRate ?? 30
     const deviceFrameRate = recorded.settings.frameRate ? Math.round(recorded.settings.frameRate) : undefined
-    await processClip(recorded.blob, fps, deviceFrameRate, true)
+    // Live capture is never slow motion: the browser hands back frames on a
+    // real-time timeline, so capture and timeline rates are the same and no
+    // correction applies.
+    await processClip(
+      recorded.blob,
+      { captureFrameRate: fps, timelineFrameRateFallback: fps },
+      deviceFrameRate,
+      true,
+    )
   }
 
   const handleFileSelected: React.ChangeEventHandler<HTMLInputElement> = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
     setIsUpload(true)
-    await processClip(file, ASSUMED_UPLOAD_FRAME_RATE, undefined, false)
+    await processClip(
+      file,
+      {
+        captureFrameRate: uploadCaptureFrameRate,
+        timelineFrameRateFallback: UPLOAD_TIMELINE_FRAME_RATE_FALLBACK,
+      },
+      undefined,
+      false,
+    )
   }
 
   return (
@@ -289,10 +316,29 @@ export function Record() {
           </div>
 
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #ddd' }}>
-            <p style={{ color: '#555', marginBottom: 4 }}>
-              Can't record right now? Upload an existing clip instead. Only the first ~8 seconds get
+            <p style={{ color: '#555', marginBottom: 8 }}>
+              Can't record right now? Upload an existing clip instead. Only the first 240 frames get
               analyzed, so trim it to just the swing for the best shot at a detection. Uploaded clips
               use a simpler 2D estimate — the calibration above only applies to your own camera.
+            </p>
+
+            <label style={{ display: 'block', marginBottom: 4 }}>
+              Filmed at{' '}
+              <select
+                value={uploadCaptureFrameRate}
+                onChange={(e) => setUploadCaptureFrameRate(Number(e.target.value))}
+              >
+                {UPLOAD_CAPTURE_FRAME_RATES.map((rate) => (
+                  <option key={rate} value={rate}>
+                    {rate}fps{rate >= 120 ? ' (Slo-Mo)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p style={{ color: '#555', fontSize: 13, marginTop: 0, marginBottom: 8 }}>
+              Pick the setting the phone recorded at, not how the clip looks when it plays. An iPhone
+              Slo-Mo clip is 240fps even though it plays back slowed — say 30fps for it and the speed
+              comes out 8× too low.
             </p>
             <input ref={fileInputRef} type="file" accept="video/*" onChange={handleFileSelected} />
           </div>
@@ -300,6 +346,29 @@ export function Record() {
       )}
 
       {autoDetecting && <p>Analyzing {isUpload ? 'the uploaded clip' : 'your swing'}…</p>}
+
+      {/* Shown because the slow-motion correction multiplies the reported
+          speed outright — if the clip's timeline was misread, the number is
+          wrong by exactly this factor and nothing else would reveal it. */}
+      {timing && (
+        <p
+          style={{
+            fontSize: 13,
+            color: '#555',
+            background: '#f6f7f9',
+            padding: '8px 10px',
+            borderRadius: 6,
+          }}
+        >
+          Clip timeline {Math.round(timing.timelineFrameRate)}fps
+          {timing.measuredTimelineFrameRate === null ? ' (assumed — not measurable)' : ' (measured)'},
+          filmed at {timing.captureFrameRate}fps —{' '}
+          {timing.timeScale === 1
+            ? 'no slow-motion correction needed'
+            : `speeds scaled up ${(1 / timing.timeScale).toFixed(1)}× to real time`}
+          .
+        </p>
+      )}
 
       {clip && detectionFailure && !submitting && (
         <section style={{ padding: 12, border: '1px solid #f0b429', background: '#fffaf0' }}>
