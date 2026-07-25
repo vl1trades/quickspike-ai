@@ -158,6 +158,11 @@ export function Record() {
     }
     setAutoDetecting(false)
     setTiming(result.diagnostics.timing)
+    // Only the failure path below normally surfaces these — but a "success"
+    // with an implausible (e.g. near-zero) speed is just as undebuggable
+    // without them, and there's no UI for it since the screen navigates away
+    // on submit. Console is the only place to see this once it's shipped.
+    console.log('[QuickSpike] detection diagnostics', result.diagnostics, 'estimate', result.estimate)
 
     if (!result.estimate) {
       setDetectionFailure(result.diagnostics)
