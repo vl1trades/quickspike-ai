@@ -127,6 +127,31 @@ describe('estimateSpeedFromTrack', () => {
   it('throws with fewer than two sightings', () => {
     expect(() => estimateSpeedFromTrack([{ timestampSeconds: 0, pixelX: 0, pixelY: 0 }], reference)).toThrow()
   })
+
+  it('rejects a window implying a physically impossible speed instead of reporting it as the peak', () => {
+    // Real-world testing (docs/HANDOFF.md) produced a 204km/h (56.9 m/s)
+    // reading from a swing that was, at most, elite-level (~132km/h world
+    // record) — a spurious detection landing far off should be discarded
+    // outright, not just outvoted by the percentile filter.
+    const metersPerPx = metersPerPixel(reference)
+    const dt = 1 / 240
+    const steadyPx = 10 // ~10 m/s at 240fps — comfortably real
+    const spuriousJumpPx = 6000 // implies ~6000 m/s — impossible
+    const sightings = [
+      { timestampSeconds: 0, pixelX: 0, pixelY: 0 },
+      { timestampSeconds: dt, pixelX: steadyPx, pixelY: 0 },
+      { timestampSeconds: 2 * dt, pixelX: steadyPx + spuriousJumpPx, pixelY: 0 }, // spurious detection
+      { timestampSeconds: 3 * dt, pixelX: steadyPx * 3, pixelY: 0 },
+      { timestampSeconds: 4 * dt, pixelX: steadyPx * 4, pixelY: 0 },
+      { timestampSeconds: 5 * dt, pixelX: steadyPx * 5, pixelY: 0 },
+    ]
+
+    const result = estimateSpeedFromTrack(sightings, reference)
+
+    expect(result.speedMetersPerSecond).toBeLessThanOrEqual(50)
+    expect(result.speedMetersPerSecond).toBeCloseTo(steadyPx * metersPerPx * 240, 0)
+    expect(result.peakWindowStats?.rejectedAsImplausible).toBeGreaterThan(0)
+  })
 })
 
 describe('estimateFocalLengthPixels', () => {
@@ -219,6 +244,23 @@ describe('estimateSpeedFromTrack3D', () => {
 
     expect(result.speedMetersPerSecond).toBeCloseTo(6, 3)
     expect(result.speedMetersPerSecond).toBeLessThan(20) // nowhere near the outlier-inflated value
+  })
+
+  it('rejects a cluster of consecutive corrupted frames the median filter alone cannot fix', () => {
+    // A window=3 median smoother repairs one bad frame surrounded by good
+    // neighbours (see the test above), but two bad frames in a row defeat
+    // it — every 3-frame window touching either one still sees a corrupted
+    // neighbour. This is closer to the real failure mode (docs/HANDOFF.md's
+    // 204km/h reading): the plausibility ceiling is what actually catches it.
+    const denseTimestamps = Array.from({ length: 12 }, (_, i) => i / 240)
+    const sightings = projectSynthetic({ x: 0, y: 0, z: 4 }, { x: 6, y: 0, z: 0 }, denseTimestamps)
+    sightings[6].boxWidthPixels /= 6
+    sightings[7].boxWidthPixels /= 6
+
+    const result = estimateSpeedFromTrack3D(sightings, calibration)
+
+    expect(result.speedMetersPerSecond).toBeLessThanOrEqual(50)
+    expect(result.peakWindowStats?.rejectedAsImplausible).toBeGreaterThan(0)
   })
 
   it('throws with fewer than two sightings', () => {

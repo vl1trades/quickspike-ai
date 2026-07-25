@@ -185,7 +185,9 @@ export function Record() {
       // browsing to the same result later (e.g. from Progress) won't have
       // this state and just won't render the debug block. See M0 open
       // question in docs/HANDOFF.md.
-      navigate(`/result/${attempt.id}`, { state: { diagnostics: result.diagnostics } })
+      navigate(`/result/${attempt.id}`, {
+        state: { diagnostics: result.diagnostics, peakWindowStats: result.estimate.peakWindowStats },
+      })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not submit attempt')
       setSubmitting(false)

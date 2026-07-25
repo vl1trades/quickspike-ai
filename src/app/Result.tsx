@@ -7,6 +7,7 @@ import { UnitToggle } from '../components/UnitToggle'
 import { useSpeedUnit } from '../lib/SpeedUnitContext'
 import { formatSpeed } from '../lib/units'
 import type { DetectionDiagnostics } from '../inference/ballDetector'
+import type { PeakWindowStats } from '../inference/speedCalc'
 
 export function Result() {
   const { attemptId } = useParams<{ attemptId: string }>()
@@ -16,7 +17,11 @@ export function Result() {
   // cable. Absent on any other way of reaching this screen (reload, Progress
   // list, a shared link), which is fine — it's a debug aid for the M0 open
   // question in docs/HANDOFF.md, not a permanent feature.
-  const diagnostics = (useLocation().state as { diagnostics?: DetectionDiagnostics } | null)?.diagnostics
+  const locationState = useLocation().state as
+    | { diagnostics?: DetectionDiagnostics; peakWindowStats?: PeakWindowStats }
+    | null
+  const diagnostics = locationState?.diagnostics
+  const peakWindowStats = locationState?.peakWindowStats
   const { unit } = useSpeedUnit()
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -121,6 +126,15 @@ export function Result() {
             {diagnostics.timing.measuredTimelineFrameRate === null ? ' (assumed)' : ' (measured)'}, filmed at{' '}
             {diagnostics.timing.captureFrameRate}fps
           </div>
+          {peakWindowStats && (
+            <div>
+              Peak windows: {peakWindowStats.totalWindows} total,{' '}
+              {peakWindowStats.rejectedAsImplausible} rejected as physically impossible — spread{' '}
+              {Math.round(peakWindowStats.minMetersPerSecond * 3.6)}–
+              {Math.round(peakWindowStats.maxMetersPerSecond * 3.6)} km/h (median{' '}
+              {Math.round(peakWindowStats.medianMetersPerSecond * 3.6)})
+            </div>
+          )}
         </div>
       )}
 

@@ -19,6 +19,23 @@ export interface CalibrationReference {
   knownDistanceMeters: number
 }
 
+/**
+ * The window-speed distribution behind a peak-speed pick, surfaced because
+ * the final number alone can't tell you whether it's trustworthy: a peak
+ * chosen from a wide, noisy spread means something different than the same
+ * number chosen from a tight cluster. See peakSpeedMetersPerSecond.
+ */
+export interface PeakWindowStats {
+  /** How many sliding-window velocity samples were computed. */
+  totalWindows: number
+  /** Windows discarded for implying a physically impossible speed (see MAX_PLAUSIBLE_SPEED_METERS_PER_SECOND). */
+  rejectedAsImplausible: number
+  minMetersPerSecond: number
+  medianMetersPerSecond: number
+  /** Max among windows actually considered for the peak (i.e. after implausible ones are dropped). */
+  maxMetersPerSecond: number
+}
+
 export interface SpeedEstimate {
   speedMetersPerSecond: number
   speedMph: number
@@ -26,6 +43,8 @@ export interface SpeedEstimate {
   /** 1 / elapsedSeconds — the effective sampling rate the estimate relied on. */
   impliedFrameRate: number
   confidence: 'high' | 'low'
+  /** Absent for the raw two-point estimateSpeed, which has no windows to report on. */
+  peakWindowStats?: PeakWindowStats
 }
 
 const METERS_PER_SECOND_TO_MPH = 2.2369362921
@@ -104,19 +123,36 @@ const ROBUST_PEAK_PERCENTILE = 0.9
 // Below this many windows there's nothing to reject, so use the plain max.
 const MIN_WINDOWS_FOR_PERCENTILE = 5
 
+// Hard ceiling on a single window's speed, independent of the percentile
+// filtering below. The fastest spike ever recorded is ~132km/h (36.7 m/s);
+// this leaves ~35% headroom above that for genuine elite-level outliers and
+// measurement slack, while still catching the failure mode the percentile
+// filter can miss: depth-from-box-width (see estimateSpeedFromTrack3D) is
+// most sensitive to noise exactly when the ball is closest/fastest, so a
+// cluster of bad frames near the true peak can push MORE than 10% of windows
+// into implausible territory — enough to survive the percentile cut and get
+// reported as the "peak". Real-world testing (see docs/HANDOFF.md) hit this:
+// a 204km/h (56.9 m/s) reading from a swing that was, at most, elite-level.
+const MAX_PLAUSIBLE_SPEED_METERS_PER_SECOND = 50
+
 // Peak speed across a trajectory, not the whole-track average. "How hard did
 // you hit" means the ball's fastest moment right off the hand (what a radar
 // gun reports), but a clip also contains the slow windup and the ball
 // decelerating/dropping — averaging all of it together systematically
 // under-reports the number users care about. This slides a short window
 // (3 points where available, so noise is smoothed by a small least-squares
-// fit rather than trusting a single raw pair) and returns a HIGH PERCENTILE
-// of the window speeds rather than the absolute max: single-camera depth is
-// jittery, and the true max window is often a noise spike (a lone bad frame
-// read as a huge velocity). The 90th percentile still reflects the genuine
-// fast phase while discarding the one or two inflated outliers. Falls back to
-// max when there are too few windows to have outliers to reject.
-function peakSpeedMetersPerSecond(times: number[], positions: number[][]): number {
+// fit rather than trusting a single raw pair), drops any window whose speed
+// is outright physically impossible, and returns a HIGH PERCENTILE of what's
+// left rather than the absolute max: single-camera depth is jittery, and the
+// true max window is often a noise spike (a lone bad frame read as a huge
+// velocity). The 90th percentile still reflects the genuine fast phase while
+// discarding the one or two inflated outliers the plausibility cap alone
+// doesn't catch. Falls back to max when there are too few windows to have
+// outliers to reject.
+function peakSpeedMetersPerSecond(
+  times: number[],
+  positions: number[][],
+): { value: number; stats: PeakWindowStats } {
   const n = times.length
   const windowSize = Math.min(3, n)
   const windowSpeeds: number[] = []
@@ -126,14 +162,34 @@ function peakSpeedMetersPerSecond(times: number[], positions: number[][]): numbe
     windowSpeeds.push(fitVelocityMagnitude(windowTimes, windowPositions))
   }
 
-  if (windowSpeeds.length === 0) return 0
-  if (windowSpeeds.length < MIN_WINDOWS_FOR_PERCENTILE) {
-    return Math.max(...windowSpeeds)
+  if (windowSpeeds.length === 0) {
+    return {
+      value: 0,
+      stats: { totalWindows: 0, rejectedAsImplausible: 0, minMetersPerSecond: 0, medianMetersPerSecond: 0, maxMetersPerSecond: 0 },
+    }
   }
 
-  windowSpeeds.sort((a, b) => a - b)
-  const index = Math.floor(ROBUST_PEAK_PERCENTILE * (windowSpeeds.length - 1))
-  return windowSpeeds[index]
+  const plausible = windowSpeeds.filter((v) => v <= MAX_PLAUSIBLE_SPEED_METERS_PER_SECOND)
+  // If every window looks physically impossible, the plausibility filter has
+  // nothing left to work with — falling back to the raw windows is more
+  // honest than silently returning 0, and it's what the diagnostics are for.
+  const candidates = plausible.length > 0 ? plausible : windowSpeeds
+  const sortedCandidates = [...candidates].sort((a, b) => a - b)
+
+  const stats: PeakWindowStats = {
+    totalWindows: windowSpeeds.length,
+    rejectedAsImplausible: windowSpeeds.length - plausible.length,
+    minMetersPerSecond: sortedCandidates[0],
+    medianMetersPerSecond: sortedCandidates[Math.floor(sortedCandidates.length / 2)],
+    maxMetersPerSecond: sortedCandidates[sortedCandidates.length - 1],
+  }
+
+  if (candidates.length < MIN_WINDOWS_FOR_PERCENTILE) {
+    return { value: Math.max(...candidates), stats }
+  }
+
+  const index = Math.floor(ROBUST_PEAK_PERCENTILE * (sortedCandidates.length - 1))
+  return { value: sortedCandidates[index], stats }
 }
 
 // Small median filter over a numeric series — removes single-sample spikes
@@ -182,7 +238,7 @@ export function estimateSpeedFromTrack(
   const times = sorted.map((s) => s.timestampSeconds)
   const positions = sorted.map((s) => [s.pixelX * metersPerPx, s.pixelY * metersPerPx])
 
-  const speedMetersPerSecond = peakSpeedMetersPerSecond(times, positions)
+  const { value: speedMetersPerSecond, stats: peakWindowStats } = peakSpeedMetersPerSecond(times, positions)
   const { avgGap, confidence } = confidenceFromGaps(times)
 
   return {
@@ -191,6 +247,7 @@ export function estimateSpeedFromTrack(
     elapsedSeconds: avgGap,
     impliedFrameRate: 1 / avgGap,
     confidence,
+    peakWindowStats,
   }
 }
 
@@ -296,7 +353,7 @@ export function estimateSpeedFromTrack3D(
     return [p.x, p.y, p.z]
   })
 
-  const speedMetersPerSecond = peakSpeedMetersPerSecond(times, positions)
+  const { value: speedMetersPerSecond, stats: peakWindowStats } = peakSpeedMetersPerSecond(times, positions)
   const { avgGap, confidence } = confidenceFromGaps(times)
 
   return {
@@ -305,5 +362,6 @@ export function estimateSpeedFromTrack3D(
     elapsedSeconds: avgGap,
     impliedFrameRate: 1 / avgGap,
     confidence,
+    peakWindowStats,
   }
 }
