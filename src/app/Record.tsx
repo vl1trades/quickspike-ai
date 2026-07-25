@@ -180,7 +180,12 @@ export function Record() {
         videoPath,
         deviceFrameRate,
       })
-      navigate(`/result/${attempt.id}`)
+      // Passed via router state (not persisted) so a fresh submit can show
+      // its own diagnostics on the Result screen without a devtools cable —
+      // browsing to the same result later (e.g. from Progress) won't have
+      // this state and just won't render the debug block. See M0 open
+      // question in docs/HANDOFF.md.
+      navigate(`/result/${attempt.id}`, { state: { diagnostics: result.diagnostics } })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not submit attempt')
       setSubmitting(false)

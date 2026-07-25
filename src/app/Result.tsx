@@ -1,14 +1,22 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { getAttempt, type Attempt } from '../api/attempts'
 import { supabase } from '../lib/supabaseClient'
 import { SpeedCard, exportSpeedCardBlob } from '../components/SpeedCard'
 import { UnitToggle } from '../components/UnitToggle'
 import { useSpeedUnit } from '../lib/SpeedUnitContext'
 import { formatSpeed } from '../lib/units'
+import type { DetectionDiagnostics } from '../inference/ballDetector'
 
 export function Result() {
   const { attemptId } = useParams<{ attemptId: string }>()
+  // Only present right after Record.tsx navigates here from a fresh submit
+  // (see the navigate() call there) — a phone-friendly stand-in for reading
+  // the [QuickSpike] detection diagnostics console log without a devtools
+  // cable. Absent on any other way of reaching this screen (reload, Progress
+  // list, a shared link), which is fine — it's a debug aid for the M0 open
+  // question in docs/HANDOFF.md, not a permanent feature.
+  const diagnostics = (useLocation().state as { diagnostics?: DetectionDiagnostics } | null)?.diagnostics
   const { unit } = useSpeedUnit()
   const [attempt, setAttempt] = useState<Attempt | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -91,6 +99,30 @@ export function Result() {
         {sharing ? 'Preparing…' : 'Share'}
       </button>
       {shareNote && <p>{shareNote}</p>}
+
+      {diagnostics && (
+        <div
+          style={{
+            marginTop: 16,
+            padding: '8px 10px',
+            background: '#f6f7f9',
+            borderRadius: 6,
+            fontSize: 13,
+            color: '#555',
+            textAlign: 'left',
+          }}
+        >
+          <strong>Debug diagnostics</strong> (this swing only)
+          <div>Frames scanned: {diagnostics.framesScanned}</div>
+          <div>Detections found: {diagnostics.detectionsFound}</div>
+          <div>Max confidence seen: {diagnostics.maxConfidenceSeen.toFixed(2)}</div>
+          <div>
+            Clip timeline: {Math.round(diagnostics.timing.timelineFrameRate)}fps
+            {diagnostics.timing.measuredTimelineFrameRate === null ? ' (assumed)' : ' (measured)'}, filmed at{' '}
+            {diagnostics.timing.captureFrameRate}fps
+          </div>
+        </div>
+      )}
 
       <p style={{ marginTop: 24, display: 'flex', gap: 16, justifyContent: 'center' }}>
         <Link to="/record">Record another</Link>
