@@ -13,15 +13,20 @@ over time.
 
 - **Branch:** `master`, clean working tree, pushed to GitHub.
 - **Deploy:** Vercel auto-deploys on push to `master` (SPA rewrite via `vercel.json`).
-- **Latest commit:** `3d89be0 Add mph / km/h speed unit toggle`
-- **Checks:** `npm run build`, `npm run lint`, `npm run test` all green (29 tests).
+- **Latest commit:** `8b76ede Reject physically implausible peak-speed windows; surface the window spread`
+- **Checks:** `npm run build`, `npm run lint`, `npm run test` all green (42 tests).
 
 ### What works end-to-end
 - Auth (Supabase email/password, email confirmation ON).
 - Record **or** upload a clip → in-browser YOLOv8n (LiteRT.js) ball detection.
 - Single-camera **3D** speed estimate (depth-from-known-ball-size, pinhole model).
 - Focal-length calibration step (localStorage `quickspike.focalLengthPx`).
-- Result screen: Speed Card (shareable PNG + share text), confidence label.
+- Uploaded clips: capture-fps picker (30/60/120/240) + **measured** (not assumed)
+  timeline frame rate, correcting baked-in slow motion (see `inference/timeScale.ts`).
+- Result screen: Speed Card (shareable PNG + share text), confidence label, and —
+  only right after a fresh submit — a **debug diagnostics panel** (frames scanned,
+  detections found, max confidence, clip timing, peak-window spread). No devtools
+  cable needed; it's gone on any other way of reaching the screen.
 - **Progress & History** screen: per-type bests, "vs. last session" delta,
   filterable trend chart (dependency-free SVG), history list.
 - **mph ↔ km/h toggle** — display-only conversion, remembered in localStorage
@@ -32,32 +37,44 @@ over time.
 
 ## The one real open question (start here next session)
 
-**Does high-fps input produce believable speeds?**
+**Are the speeds it reports actually accurate — not just internally consistent?**
 
-The blocker we diagnosed: **iOS Safari's in-app camera (`getUserMedia`) is capped
-at ~30fps** and cannot reach native 240fps. A spike's fast flight (~0.1–0.2s) is
-caught in only 1–2 web-camera frames, so live in-app readings under-sample the peak.
-This is a browser limitation, not a bug in our pipeline — the pipeline itself is now
-**self-consistent** (dense playback sampling + robust 90th-percentile peak + median
-depth smoothing; see commit `6bdfb27`).
+Day 3 answered the fps half of this and opened a bigger accuracy question in its
+place.
 
-**The make-or-break experiment (not yet run):**
-1. Record a **full-power side-on spike** using the **native iPhone Camera app** in
-   **Slo-Mo (240fps)**.
-2. **Upload** that clip in QuickSpike (upload path assumes 30fps —
-   `ASSUMED_UPLOAD_FRAME_RATE` in `Record.tsx`; **this likely needs to become
-   selectable / detected** for a 240fps clip to read correctly).
-3. Confirm whether the number is believable for a hard spike.
+**FPS is resolved (for this device, at least):** the Day-2 assumption that iOS
+Safari's live camera caps at ~30fps didn't hold up on a real iPhone 17 — measuring
+actual presented frames (not trusting `getUserMedia`'s self-reported
+`MediaTrackSettings.frameRate`, which was sometimes just missing) showed 60–100fps
+live, comfortably clearing the 120fps high-confidence floor's neighborhood. Whether
+older iPhones or budget Android devices do as well is still untested.
 
-⚠️ **Known gap to fix for that test:** the upload path hardcodes 30fps. A 240fps
-Slo-Mo clip analyzed as 30fps will report ~8× too slow. Before/while running the
-test, add a way to tell the app the clip's real frame rate (a picker on upload, or
-detect it from the file). This is probably the first concrete coding task.
+**Accuracy is not resolved.** Five full-strength swings on that same iPhone 17, live
+in-app, came back **6, 25, 22, 204, and 21 km/h** — real-world benchmarks put a full
+swing (even recreational) at 64km/h+, and the fastest spike ever recorded is 132km/h.
+Frame counts (157–240), detection counts (92–196), and max model confidence
+(0.86–0.92) were all solid on every attempt, ruling out "can't find the ball." The
+cause is depth-math noise: single-camera depth comes from the ball's box width
+(`z ∝ 1/boxWidth` in `speedCalc.ts`), which is most unreliable exactly when the ball
+is fastest and blurriest. The existing 90th-percentile "robust peak" wasn't built to
+survive a *cluster* of bad readings surviving together, only a lone one — that's how
+a 204km/h (56.9 m/s) reading got through.
 
-Prior real-world data (why this matters): across 11 live in-app spikes the user got
-41/10/10/86/29/18/20/err/61/99/err mph — the consistency pass (`6bdfb27`) tightened
-the math, but the fps ceiling still caps live accuracy. A 240fps upload is the way
-around it.
+**Fixed this session:** a hard plausibility ceiling (`MAX_PLAUSIBLE_SPEED_METERS_PER_SECOND
+= 50` in `speedCalc.ts`) that drops any single window above it before the percentile
+is even computed, plus a `peakWindowStats` field (total/rejected/min/median/max
+window speed) surfaced on the Result screen's debug panel.
+
+**Not yet known:** whether that fix is *sufficient*. It should structurally rule out
+another 204km/h-style outlier. It does **not** explain the too-*low* readings
+(6–25km/h) — that could be genuine sampling/timing (the true fast instant isn't being
+captured at all) or the percentile pick discarding real peak windows along with noisy
+ones. The debug panel's window-spread line (`min–max km/h, median`) is what
+distinguishes these: a **tight low spread** means the true peak isn't being sampled; a
+**wide spread with a low median** means good peaks exist but aren't being chosen.
+
+**Next step:** re-run the same 5-swing batch (same device, same effort) and read the
+new "Peak windows" line on each Result screen.
 
 ---
 
@@ -76,15 +93,25 @@ around it.
 - **iOS frame extraction:** `requestVideoFrameCallback` (rVFC) — play the clip and
   capture per presented frame using `metadata.mediaTime` as the true timestamp
   (WebKit's MediaRecorder duration/seeking is unreliable). Analysis plays at
-  `playbackRate = 0.25` for dense sampling.
+  `playbackRate = 0.25` for dense sampling. The same rVFC-based measurement
+  (`measureTimelineFrameRate` in `capture/frameExtractor.ts`) is now also used to get
+  a *real* frame rate reading — `MediaTrackSettings.frameRate` can't be trusted alone.
+- **Slow-motion correction:** `inference/timeScale.ts` — a clip's *timeline* rate
+  (how fast `mediaTime` advances) isn't necessarily its *capture* rate (240fps
+  Slo-Mo often lands on a 30fps timeline). The timeline rate is measured; the capture
+  rate is asked (upload picker) or assumed equal (live recording, which is never
+  slow motion).
 
 ### Key files
 | File | Purpose |
 |---|---|
-| `src/inference/speedCalc.ts` | Speed math: 2D/3D estimators, `peakSpeedMetersPerSecond` (90th pct), median depth smoothing, focal-length helpers. |
+| `src/inference/speedCalc.ts` | Speed math: 2D/3D estimators, `peakSpeedMetersPerSecond` (90th pct + plausibility ceiling, returns `PeakWindowStats`), median depth smoothing, focal-length helpers. |
+| `src/inference/timeScale.ts` | Slow-motion correction: measures a clip's timeline fps, computes the capture/timeline scale factor. |
 | `src/inference/ballDetector.ts` | Model load, `calibrateFocalLength`, `detectBallTrack` (rVFC), `estimateSpeedFromClip`. `MAX_FRAMES_TO_SCAN=240`, `MIN_DETECTION_CONFIDENCE=0.4`. |
-| `src/app/Record.tsx` | Calibration + record/upload UI. `ASSUMED_UPLOAD_FRAME_RATE=30` (**see open question**), `CALIBRATION_DISTANCE_METERS=0.6`. Types: serve, spike. |
-| `src/app/Result.tsx` | Result + Speed Card + share + unit toggle. |
+| `src/capture/frameExtractor.ts` | Clip loading, frame drawing/seeking, `measureTimelineFrameRate` (real fps via rVFC probing). |
+| `src/app/Record.tsx` | Calibration + record/upload UI. Upload capture-fps picker (`UPLOAD_CAPTURE_FRAME_RATES`), `CALIBRATION_DISTANCE_METERS=0.6`. Types: serve, spike. Logs `[QuickSpike] detection diagnostics` to console on every attempt. |
+| `src/app/Result.tsx` | Result + Speed Card + share + unit toggle + debug diagnostics panel (router-state only, fresh submits). |
+| `src/app/M0Spike.tsx` | Manual-marking test harness (`/m0-spike`), now shows measured (not just self-reported) live fps. |
 | `src/app/Progress.tsx` | Progress & History screen. |
 | `src/lib/progressStats.ts` | Pure stats helpers (no Supabase import → unit-testable). |
 | `src/components/SpeedTrendChart.tsx` | Dependency-free SVG line chart. |
@@ -102,24 +129,29 @@ around it.
   they don't get it for free.
 - **Pure helpers stay free of Supabase imports** so they test without env vars.
 - Speed is **stored and computed in mph**; km/h is display-only.
-- Commit style: end messages with `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`.
+- Commit style: end messages with `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`.
+- **`MediaTrackSettings.frameRate` can't be trusted alone** — several mobile browsers
+  omit it. Measure real frame rate from presented frames (rVFC) when it matters.
 
 ---
 
 ## Backlog (deferred, documented — not urgent)
 
-- **Fix upload frame-rate assumption** (see open question — likely first task).
-- Add a **Day 3 section** to the build-log artifact (`scratchpad/quickspike-day1.html`
-  already has Day 1 + Day 2). Consider waiting for the hard-spike verdict.
+- **Re-test the 5-swing batch against the plausibility-cap fix** (see open question —
+  first task next session).
+- **Decide the iOS live-vs-upload question for good** now that fps is no longer the
+  known blocker on recent hardware — is the Slo-Mo upload fallback still worth
+  keeping, and for which devices?
 - Self-host LiteRT wasm (currently jsDelivr CDN).
 - Enable Supabase **leaked-password protection** (advisor WARN).
 - Durable share links (current clip URL is a 10-min signed URL).
-- Leaderboards (PRD).
-- Validate against a **radar gun** (M0 milestone acceptance).
+- Leaderboards (PRD) — waiting on a trusted speed number.
+- Validate against a **radar gun** (M0 milestone acceptance) — still pending.
 
 ---
 
 ## Fast resume checklist
 1. `git pull`, `npm install`, `npm run dev`.
-2. `npm run build && npm run lint && npm run test` — expect all green.
-3. Pick up the **240fps upload test** + upload frame-rate fix above.
+2. `npm run build && npm run lint && npm run test` — expect all green (42 tests).
+3. Re-run the 5-swing test batch on the same device; read the Result screen's
+   "Peak windows" debug line on each. That's the open question above.
