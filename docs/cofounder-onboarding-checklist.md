@@ -109,3 +109,59 @@ Read in this order:
    Claude Code itself.
 10. `git pull` before starting any Claude Code session, so `CLAUDE.md` and
     the docs are current.
+
+---
+
+## Glossary — tools you'll actually touch
+
+**Node.js / npm** — Node.js runs JavaScript outside a browser (which is what
+lets a dev server exist at all); npm is the package manager that comes with
+it and installs the project's dependencies (`npm install`) and runs its
+scripts (`npm run dev`, `npm test`). "npm not recognized" means Node.js isn't
+properly installed/on the PATH — nothing to do with the project itself.
+
+**Git** — version control. Tracks every change to the code as a history of
+snapshots ("commits") so nothing is ever truly lost and changes can be
+reviewed, undone, or merged. Runs entirely on your own computer.
+
+**GitHub** — the *online* home for this project's Git history
+(github.com/v7nce1/quickspike-ai). `git clone` downloaded a copy from there;
+`git pull` fetches anything new; `git push` sends your commits up to it. Git
+is the tool, GitHub is where this particular project's copy lives.
+
+**VS Code** — the code editor. Where you actually read/write files, run the
+terminal, and where Claude Code runs alongside you.
+
+**Claude Code** — an AI assistant that runs inside a terminal (including
+VS Code's) with access to the actual project files — it can read code, edit
+it, run commands, and see the results, rather than just chatting about code
+in the abstract. `CLAUDE.md` is a file it automatically reads at the start of
+every session in this repo, so it already knows the project's rules without
+being re-told.
+
+**Supabase** — the backend: a hosted Postgres database, user login/auth, file
+storage (for uploaded clips), and small server-side functions ("Edge
+Functions") — the parts of the app that can't safely run in the browser
+(anything touching the database directly, or secrets).
+
+**Vercel** — where the live web app is actually hosted
+(the URL you open on a phone to use QuickSpike). Auto-deploys a new version
+every time someone pushes to `master` on GitHub.
+
+## Glossary — what the app is built out of
+
+Less urgent to know cold, but useful for reading the code:
+
+- **React** — the framework the app's screens (Record, Result, Progress, …)
+  are built with.
+- **TypeScript** — JavaScript with type-checking added, so many mistakes get
+  caught before the code even runs.
+- **Vite** — the tool that runs the local dev server and builds the
+  production version.
+- **PWA (Progressive Web App)** — a website that behaves like an installable
+  app (works offline-ish, can be added to a phone's home screen) — what
+  QuickSpike is, instead of a native iOS/Android app.
+- **YOLOv8n** — the AI model that finds the volleyball in each video frame
+  (trained specifically for this project — see `training/`).
+- **LiteRT** — the runtime that actually executes that AI model inside the
+  browser (formerly called TensorFlow Lite).
