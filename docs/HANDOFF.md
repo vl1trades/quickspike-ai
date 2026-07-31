@@ -1,6 +1,6 @@
 # QuickSpike — Session Handoff
 
-_Last updated: 2026-07-24 (end of Day 3)_
+_Last updated: 2026-07-29 (end of Day 4)_
 
 QuickSpike is an AI-powered volleyball **speed-tracking web app** (PWA). Record or
 upload a clip of a serve/spike → a YOLOv8n model tracks the ball → single-camera
@@ -11,10 +11,19 @@ over time.
 
 ## Current status: everything builds, everything's shipped
 
-- **Branch:** `master`, clean working tree, pushed to GitHub.
+- **Branch:** `master` — Day 4 work (dark redesign + Beta leaderboard) staged,
+  not yet committed/pushed as of this handoff.
 - **Deploy:** Vercel auto-deploys on push to `master` (SPA rewrite via `vercel.json`).
-- **Latest commit:** `8b76ede Reject physically implausible peak-speed windows; surface the window spread`
-- **Checks:** `npm run build`, `npm run lint`, `npm run test` all green (42 tests).
+- **Checks:** `npm run build`, `npm run lint`, `npm run test` all green (42 tests,
+  unchanged — this session's work is UI/visual + one Edge Function wiring change,
+  no changes to the pure speed-math modules those tests cover).
+- **Before deploying Day 4's backend change:** set the same
+  `LEADERBOARD_RECOMPUTE_SECRET` value as an Edge Function secret on **both**
+  `submit-attempt` and `compute-leaderboard` (`supabase secrets set
+  LEADERBOARD_RECOMPUTE_SECRET=...`). Without it, `submit-attempt` silently skips
+  triggering a recompute (it only fires when the secret is present in its own
+  env), and `compute-leaderboard` 401s any call that doesn't carry it — so the
+  leaderboard stays empty/stale with no visible error until this is set.
 
 ### What works end-to-end
 - Auth (Supabase email/password, email confirmation ON).
@@ -32,10 +41,37 @@ over time.
 - **mph ↔ km/h toggle** — display-only conversion, remembered in localStorage
   (`quickspike.speedUnit`), applied everywhere speed shows (cards, share image,
   bests, deltas, history, chart axis).
+- **(New, Day 4) Dark "premium/alive" redesign.** Every screen restyled to a
+  single committed-dark theme (no OS light/dark toggle) via CSS Modules — a
+  deliberate switch from the prior 100%-inline-styles convention, since the
+  "alive" feel (button press states, hover, a pulsing/live feel) needs
+  `:hover`/`:active`/transitions that inline style objects can't express. New
+  `AppShell` component provides persistent chrome: bottom tab nav (Record /
+  Progress / Leaderboard) + top bar (wordmark, unit toggle, sign out). Token
+  palette (page/surface/ink/accent/status colors) lives in `src/index.css`,
+  reused unmodified from the `dataviz` skill's pre-validated reference palette.
+- **(New, Day 4) Leaderboard, marked Beta.** New `/leaderboard` screen, filterable
+  by attempt type / age bracket / gender, ranked list with the signed-in user's
+  own row highlighted. The backend for this (`leaderboard_entries` table,
+  `compute-leaderboard`/`flag-entry` Edge Functions) already existed from
+  migration `0001` but was never wired to anything — `compute-leaderboard` is now
+  triggered fire-and-forget from `submit-attempt` (via `EdgeRuntime.waitUntil`,
+  scoped to just the submitter's bracket) after every attempt, and gained a
+  required shared-secret check since it's now reachable in production (see the
+  deploy note above). **Shipped deliberately unverified/Beta**, not blocked on the
+  accuracy question below: `submit-attempt` never sets `verification_status =
+  'verified'` today, so every ranked entry already carries a visible "Beta ·
+  unverified" badge that's honest, not a placeholder. Friends/school/club/city
+  scopes, badges, streaks, and the `flags`/`flag-entry` "Report" button UI are
+  explicitly deferred — see Backlog.
 
 ---
 
 ## The one real open question (start here next session)
+
+Day 4 was a visual redesign + leaderboard feature pass — it didn't touch
+`speedCalc.ts`, `timeScale.ts`, or any of the detection/estimation pipeline. This
+is still the actual next task, unchanged:
 
 **Are the speeds it reports actually accurate — not just internally consistent?**
 
@@ -116,7 +152,11 @@ new "Peak windows" line on each Result screen.
 | `src/lib/progressStats.ts` | Pure stats helpers (no Supabase import → unit-testable). |
 | `src/components/SpeedTrendChart.tsx` | Dependency-free SVG line chart. |
 | `src/lib/units.ts` / `SpeedUnitContext.tsx` / `components/UnitToggle.tsx` | mph↔km/h. |
-| `supabase/functions/submit-attempt/index.ts` | PR detection, outlier flag, 150mph cap, 3s anti-spam, CORS. Deployed. |
+| `supabase/functions/submit-attempt/index.ts` | PR detection, outlier flag, 150mph cap, 3s anti-spam, CORS, (Day 4) fire-and-forget `compute-leaderboard` trigger. Deployed. |
+| `supabase/functions/compute-leaderboard/index.ts` | (Day 4) Only writer of `leaderboard_entries`. Now accepts an optional bracket scope and requires `LEADERBOARD_RECOMPUTE_SECRET`. |
+| `src/components/AppShell.tsx` | (Day 4) Persistent bottom nav + top bar, wraps Record/Result/Progress/Leaderboard inside `RequireProfile`. |
+| `src/app/Leaderboard.tsx` / `src/api/leaderboard.ts` | (Day 4) New Beta leaderboard screen + typed Supabase read. |
+| `src/index.css` | (Day 4) Dark design-token system (`--page`, `--surface`, `--ink*`, `--accent`, `--good`/`--warning`/`--critical`). |
 
 ---
 
@@ -124,11 +164,18 @@ new "Peak windows" line on each Result screen.
 
 - **Secrets:** never paste API keys (Roboflow, Supabase) into chat or commit them.
   Only the Supabase **anon/publishable** key ships to the browser; the
-  **service_role** key lives only in Edge Function env vars.
+  **service_role** key lives only in Edge Function env vars. (Day 4 adds
+  `LEADERBOARD_RECOMPUTE_SECRET` to that same never-in-client-code rule — it's an
+  Edge Function secret, not a `VITE_`-prefixed env var.)
 - **Custom Edge Functions need explicit CORS** (OPTIONS handling + `corsHeaders`) —
-  they don't get it for free.
+  they don't get it for free. Exception: `compute-leaderboard` deliberately has
+  none — it's server-to-server only, never called from a browser.
 - **Pure helpers stay free of Supabase imports** so they test without env vars.
 - Speed is **stored and computed in mph**; km/h is display-only.
+- **(Day 4) Styling is CSS Modules (`Screen.module.css`), not inline `style={{}}`
+  objects** — a deliberate switch from the prior convention, made so hover/active/
+  transition states are expressible. Commit to the single dark theme in
+  `index.css`'s tokens; don't reintroduce a light-mode branch without a real reason.
 - Commit style: end messages with `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`.
 - **`MediaTrackSettings.frameRate` can't be trusted alone** — several mobile browsers
   omit it. Measure real frame rate from presented frames (rVFC) when it matters.
@@ -145,13 +192,25 @@ new "Peak windows" line on each Result screen.
 - Self-host LiteRT wasm (currently jsDelivr CDN).
 - Enable Supabase **leaked-password protection** (advisor WARN).
 - Durable share links (current clip URL is a 10-min signed URL).
-- Leaderboards (PRD) — waiting on a trusted speed number.
 - Validate against a **radar gun** (M0 milestone acceptance) — still pending.
+- **(Day 4) Friends/school/club/city leaderboard scopes** — `compute-leaderboard`
+  only writes `scope: 'global'`; the other four stay stubbed.
+- **(Day 4) Badges, streaks** — tables exist (migration `0001`), no frontend.
+- **(Day 4) Moderation UI** — `flags`/`flag-entry` backend works, but the
+  leaderboard's "Report" button was deliberately not built this pass.
+- **(Day 4) Real leaderboard trust-gating** — bracket-distribution (peer) z-score
+  check, server-side re-inference, and an actual `verification_status =
+  'verified'` promotion path are all still undesigned; the leaderboard ships
+  Beta/unverified in the meantime.
 
 ---
 
 ## Fast resume checklist
 1. `git pull`, `npm install`, `npm run dev`.
 2. `npm run build && npm run lint && npm run test` — expect all green (42 tests).
-3. Re-run the 5-swing test batch on the same device; read the Result screen's
-   "Peak windows" debug line on each. That's the open question above.
+3. If deploying Day 4's backend change for the first time: `supabase secrets set
+   LEADERBOARD_RECOMPUTE_SECRET=<value>` (same value needs to reach both
+   `submit-attempt` and `compute-leaderboard`).
+4. Re-run the 5-swing test batch on the same device; read the Result screen's
+   "Peak windows" debug line on each. That's the open question above — still
+   the real next task, untouched by Day 4's redesign/leaderboard work.

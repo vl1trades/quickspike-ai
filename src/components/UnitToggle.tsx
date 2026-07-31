@@ -13,7 +13,14 @@ export function UnitToggle() {
     <div
       role="group"
       aria-label="Speed unit"
-      style={{ display: 'inline-flex', border: '1px solid #d1d5db', borderRadius: 999, overflow: 'hidden', fontSize: 13 }}
+      style={{
+        display: 'inline-flex',
+        border: '1px solid var(--border)',
+        borderRadius: 999,
+        overflow: 'hidden',
+        fontSize: 13,
+        background: 'var(--surface)',
+      }}
     >
       {OPTIONS.map((o) => (
         <button
@@ -22,11 +29,13 @@ export function UnitToggle() {
           aria-pressed={unit === o.value}
           onClick={() => setUnit(o.value)}
           style={{
-            padding: '4px 12px',
+            padding: '5px 12px',
             border: 'none',
             cursor: 'pointer',
-            background: unit === o.value ? '#2563eb' : '#fff',
-            color: unit === o.value ? '#fff' : '#374151',
+            fontWeight: 600,
+            background: unit === o.value ? 'var(--accent)' : 'transparent',
+            color: unit === o.value ? 'var(--accent-ink)' : 'var(--ink-secondary)',
+            transition: 'background 0.15s ease, color 0.15s ease',
           }}
         >
           {o.label}

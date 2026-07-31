@@ -107,6 +107,36 @@ Deno.serve(async (req) => {
     return new Response(insertError.message, { status: 500, headers: corsHeaders })
   }
 
+  // Refresh the leaderboard for just this attempt's bracket, without making
+  // the submitter wait for it — recompute-leaderboard's per-bracket sweep is
+  // several sequential DB round trips, no benefit to this request blocking
+  // on it. `verified` attempts never happen today (see submit-attempt's own
+  // header comment), and `flagged` attempts are excluded there anyway, so
+  // there's no need to skip this call when the attempt was flagged.
+  const recomputeSecret = Deno.env.get('LEADERBOARD_RECOMPUTE_SECRET')
+  if (recomputeSecret) {
+    const { data: profile } = await supabaseAdmin
+      .from('profiles')
+      .select('gender, age_bracket')
+      .eq('id', userId)
+      .single()
+
+    if (profile) {
+      const recompute = fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/compute-leaderboard`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-recompute-secret': recomputeSecret },
+        body: JSON.stringify({
+          attemptType: body.attemptType,
+          gender: profile.gender,
+          ageBracket: profile.age_bracket,
+        }),
+      })
+      // @ts-ignore -- EdgeRuntime is a Supabase Edge Runtime global, not a Deno stdlib type.
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(recompute)
+      else recompute.catch(() => {})
+    }
+  }
+
   return Response.json({ attempt: inserted }, { headers: corsHeaders })
 })
 

@@ -1,0 +1,191 @@
+.section {
+  margin-bottom: 16px;
+}
+
+.helperText {
+  color: var(--ink-secondary);
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+
+.warningBox {
+  color: var(--warning);
+  background: rgba(250, 178, 25, 0.1);
+  border: 1px solid rgba(250, 178, 25, 0.25);
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+
+.errorText {
+  color: var(--critical);
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.video {
+  width: 100%;
+  max-width: 480px;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  display: block;
+}
+
+.controls {
+  margin-top: 12px;
+  display: flex;
+  gap: 10px;
+}
+
+.primaryButton {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: none;
+  border-radius: 10px;
+  padding: 12px 24px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, opacity 0.15s ease;
+}
+
+.primaryButton:hover {
+  opacity: 0.92;
+}
+
+.primaryButton:active {
+  transform: scale(0.98);
+}
+
+.primaryButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.secondaryButton {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 24px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.topRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.radioRow {
+  display: flex;
+  gap: 16px;
+}
+
+.radioLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.radioLabel input {
+  accent-color: var(--accent);
+}
+
+.recalibrateButton {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--ink-secondary);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.qualityBanner {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+
+.qualityGood {
+  background: rgba(12, 163, 12, 0.12);
+  color: var(--good);
+}
+
+.qualityWeak {
+  background: rgba(250, 178, 25, 0.1);
+  color: var(--warning);
+}
+
+.divider {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.selectLabel {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--ink);
+  padding: 8px 10px;
+  font-size: 14px;
+  margin-left: 8px;
+}
+
+.smallHelperText {
+  color: var(--ink-muted);
+  font-size: 12px;
+  margin: 0 0 10px;
+}
+
+.fileInput {
+  color: var(--ink-secondary);
+  font-size: 13px;
+}
+
+.statusText {
+  color: var(--ink-secondary);
+  font-size: 14px;
+  margin: 8px 0;
+}
+
+.timingNote {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin: 8px 0;
+}
+
+.failureCard {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(250, 178, 25, 0.35);
+  background: rgba(250, 178, 25, 0.08);
+  margin-top: 16px;
+}
+
+.failureTitle {
+  margin-top: 0;
+}

@@ -3,11 +3,11 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { getAttempt, type Attempt } from '../api/attempts'
 import { supabase } from '../lib/supabaseClient'
 import { SpeedCard, exportSpeedCardBlob } from '../components/SpeedCard'
-import { UnitToggle } from '../components/UnitToggle'
 import { useSpeedUnit } from '../lib/SpeedUnitContext'
 import { formatSpeed } from '../lib/units'
 import type { DetectionDiagnostics } from '../inference/ballDetector'
 import type { PeakWindowStats } from '../inference/speedCalc'
+import styles from './Result.module.css'
 
 export function Result() {
   const { attemptId } = useParams<{ attemptId: string }>()
@@ -73,51 +73,39 @@ export function Result() {
     }
   }
 
-  if (error) return <p style={{ color: 'crimson' }}>{error}</p>
+  if (error) return <p style={{ color: 'var(--critical)' }}>{error}</p>
   if (!attempt) return <p>Loading…</p>
 
   return (
-    <div style={{ maxWidth: 420, margin: '0 auto', padding: 16, fontFamily: 'system-ui, sans-serif', textAlign: 'center' }}>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-        <UnitToggle />
+    <div className={styles.page}>
+      {attempt.is_pr && <h2 className={styles.prBanner}>New Personal Record!</h2>}
+
+      <div className={styles.card}>
+        <SpeedCard
+          data={{
+            speedMph: attempt.estimated_speed_mph,
+            attemptType: attempt.attempt_type,
+            isPr: attempt.is_pr,
+            unit,
+          }}
+        />
       </div>
 
-      {attempt.is_pr && <h2 style={{ color: '#f59e0b' }}>New Personal Record!</h2>}
-
-      <SpeedCard
-        data={{
-          speedMph: attempt.estimated_speed_mph,
-          attemptType: attempt.attempt_type,
-          isPr: attempt.is_pr,
-          unit,
-        }}
-      />
-
-      <p>
+      <p className={styles.confidence}>
         Confidence: <strong>{attempt.confidence_level}</strong>
         {attempt.confidence_level === 'low' && (
-          <span style={{ color: '#b45309' }}> — recorded below the high-confidence frame-rate floor</span>
+          <span className={styles.confidenceWarning}> — recorded below the high-confidence frame-rate floor</span>
         )}
       </p>
 
-      <button onClick={handleShare} disabled={sharing}>
+      <button className={styles.shareButton} onClick={handleShare} disabled={sharing}>
         {sharing ? 'Preparing…' : 'Share'}
       </button>
-      {shareNote && <p>{shareNote}</p>}
+      {shareNote && <p className={styles.shareNote}>{shareNote}</p>}
 
       {diagnostics && (
-        <div
-          style={{
-            marginTop: 16,
-            padding: '8px 10px',
-            background: '#f6f7f9',
-            borderRadius: 6,
-            fontSize: 13,
-            color: '#555',
-            textAlign: 'left',
-          }}
-        >
-          <strong>Debug diagnostics</strong> (this swing only)
+        <div className={styles.diagnostics}>
+          <strong className={styles.diagnosticsTitle}>Debug diagnostics (this swing only)</strong>
           <div>Frames scanned: {diagnostics.framesScanned}</div>
           <div>Detections found: {diagnostics.detectionsFound}</div>
           <div>Max confidence seen: {diagnostics.maxConfidenceSeen.toFixed(2)}</div>
@@ -138,7 +126,7 @@ export function Result() {
         </div>
       )}
 
-      <p style={{ marginTop: 24, display: 'flex', gap: 16, justifyContent: 'center' }}>
+      <p className={styles.links}>
         <Link to="/record">Record another</Link>
         <Link to="/progress">View progress</Link>
       </p>

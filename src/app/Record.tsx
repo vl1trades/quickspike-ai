@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
 import { useCameraCapture } from '../capture/useCameraCapture'
 import { loadClip, type LoadedClip } from '../capture/frameExtractor'
@@ -15,6 +15,7 @@ import {
 import type { CameraCalibration } from '../inference/speedCalc'
 import { uploadClip } from '../api/storage'
 import { submitAttempt, type AttemptType } from '../api/attempts'
+import styles from './Record.module.css'
 
 // 'hit' is intentionally omitted from the UI — it's the same action as a
 // spike, so offering both just confused the choice. The DB check constraint
@@ -227,44 +228,40 @@ export function Record() {
   }
 
   return (
-    <div style={{ maxWidth: 720, margin: '0 auto', padding: 16, fontFamily: 'system-ui, sans-serif' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1>Record</h1>
-        <Link to="/progress">Progress</Link>
-      </div>
+    <div>
+      <h1>Record</h1>
 
       {!guideAcknowledged && <FramingGuide onReady={() => setGuideAcknowledged(true)} />}
 
       {guideAcknowledged && focalLengthPx === null && !clip && (
-        <section>
+        <section className={styles.section}>
           <h2>Quick calibration</h2>
-          <p style={{ color: '#555' }}>
+          <p className={styles.helperText}>
             Hold the volleyball at arm's length (about {Math.round(CALIBRATION_DISTANCE_METERS * 100)}cm),
             centered and fully in frame, and hold it steady for about a second after you tap Capture.
             This is what lets speed be measured accurately no matter which direction a spike travels —
             including toward or away from the camera. It's a one-time setup: you won't need to redo it
             unless you change phones or zoom level.
           </p>
-          <p style={{ color: '#8a6d00', background: '#fffaf0', padding: '8px 10px', borderRadius: 6, fontSize: 14 }}>
+          <p className={styles.warningBox}>
             For a trustworthy number, record on a phone. Phone cameras shoot at 120–240fps; a laptop
             webcam is usually only 30fps, which is too slow to catch a real spike and will read low
             speeds with a "low confidence" label.
           </p>
 
-          {capture.error && <p style={{ color: 'crimson' }}>{capture.error}</p>}
-          {calibrationError && <p style={{ color: 'crimson' }}>{calibrationError}</p>}
+          {capture.error && <p className={styles.errorText}>{capture.error}</p>}
+          {calibrationError && <p className={styles.errorText}>{calibrationError}</p>}
 
-          <video
-            ref={capture.videoRef}
-            style={{ width: '100%', maxWidth: 480, background: '#000' }}
-            playsInline
-            muted
-          />
+          <video ref={capture.videoRef} className={styles.video} playsInline muted />
 
-          <div style={{ marginTop: 8 }}>
-            {!capture.isPreviewing && <button onClick={capture.startPreview}>Start camera</button>}
+          <div className={styles.controls}>
+            {!capture.isPreviewing && (
+              <button className={styles.primaryButton} onClick={capture.startPreview}>
+                Start camera
+              </button>
+            )}
             {capture.isPreviewing && (
-              <button onClick={handleCaptureCalibration} disabled={calibrating}>
+              <button className={styles.primaryButton} onClick={handleCaptureCalibration} disabled={calibrating}>
                 {calibrating ? 'Calibrating…' : 'Capture'}
               </button>
             )}
@@ -274,10 +271,10 @@ export function Record() {
 
       {guideAcknowledged && focalLengthPx !== null && !clip && (
         <>
-          <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
+          <div className={styles.topRow}>
+            <div className={styles.radioRow}>
               {ATTEMPT_TYPES.map((t) => (
-                <label key={t.value} style={{ marginRight: 12 }}>
+                <label key={t.value} className={styles.radioLabel}>
                   <input
                     type="radio"
                     checked={attemptType === t.value}
@@ -287,21 +284,13 @@ export function Record() {
                 </label>
               ))}
             </div>
-            <button onClick={handleRecalibrate} style={{ fontSize: 12 }}>
+            <button className={styles.recalibrateButton} onClick={handleRecalibrate}>
               Recalibrate
             </button>
           </div>
 
           {calibrationQuality && (
-            <p
-              style={{
-                padding: '8px 10px',
-                borderRadius: 6,
-                fontSize: 14,
-                background: calibrationQuality.detected >= 4 ? '#eefaf0' : '#fffaf0',
-                color: calibrationQuality.detected >= 4 ? '#1a7a3a' : '#8a6d00',
-              }}
-            >
+            <p className={`${styles.qualityBanner} ${calibrationQuality.detected >= 4 ? styles.qualityGood : styles.qualityWeak}`}>
               Calibrated — ball detected in {calibrationQuality.detected} of {calibrationQuality.sampled}{' '}
               frames.
               {calibrationQuality.detected < 4 &&
@@ -309,34 +298,40 @@ export function Record() {
             </p>
           )}
 
-          {capture.error && <p style={{ color: 'crimson' }}>{capture.error}</p>}
-          {error && <p style={{ color: 'crimson' }}>{error}</p>}
+          {capture.error && <p className={styles.errorText}>{capture.error}</p>}
+          {error && <p className={styles.errorText}>{error}</p>}
 
-          <video
-            ref={capture.videoRef}
-            style={{ width: '100%', maxWidth: 480, background: '#000' }}
-            playsInline
-            muted
-          />
+          <video ref={capture.videoRef} className={styles.video} playsInline muted />
 
-          <div style={{ marginTop: 8 }}>
-            {!capture.isPreviewing && <button onClick={capture.startPreview}>Start camera</button>}
-            {capture.isPreviewing && !capture.isRecording && (
-              <button onClick={capture.startRecording}>Record</button>
+          <div className={styles.controls}>
+            {!capture.isPreviewing && (
+              <button className={styles.primaryButton} onClick={capture.startPreview}>
+                Start camera
+              </button>
             )}
-            {capture.isRecording && <button onClick={handleStopRecording}>Stop</button>}
+            {capture.isPreviewing && !capture.isRecording && (
+              <button className={styles.primaryButton} onClick={capture.startRecording}>
+                Record
+              </button>
+            )}
+            {capture.isRecording && (
+              <button className={styles.primaryButton} onClick={handleStopRecording}>
+                Stop
+              </button>
+            )}
           </div>
 
-          <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid #ddd' }}>
-            <p style={{ color: '#555', marginBottom: 8 }}>
+          <div className={styles.divider}>
+            <p className={styles.helperText}>
               Can't record right now? Upload an existing clip instead. Only the first 240 frames get
               analyzed, so trim it to just the swing for the best shot at a detection. Uploaded clips
               use a simpler 2D estimate — the calibration above only applies to your own camera.
             </p>
 
-            <label style={{ display: 'block', marginBottom: 4 }}>
-              Filmed at{' '}
+            <label className={styles.selectLabel}>
+              Filmed at
               <select
+                className={styles.select}
                 value={uploadCaptureFrameRate}
                 onChange={(e) => setUploadCaptureFrameRate(Number(e.target.value))}
               >
@@ -347,31 +342,29 @@ export function Record() {
                 ))}
               </select>
             </label>
-            <p style={{ color: '#555', fontSize: 13, marginTop: 0, marginBottom: 8 }}>
+            <p className={styles.smallHelperText}>
               Pick the setting the phone recorded at, not how the clip looks when it plays. An iPhone
               Slo-Mo clip is 240fps even though it plays back slowed — say 30fps for it and the speed
               comes out 8× too low.
             </p>
-            <input ref={fileInputRef} type="file" accept="video/*" onChange={handleFileSelected} />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="video/*"
+              onChange={handleFileSelected}
+              className={styles.fileInput}
+            />
           </div>
         </>
       )}
 
-      {autoDetecting && <p>Analyzing {isUpload ? 'the uploaded clip' : 'your swing'}…</p>}
+      {autoDetecting && <p className={styles.statusText}>Analyzing {isUpload ? 'the uploaded clip' : 'your swing'}…</p>}
 
       {/* Shown because the slow-motion correction multiplies the reported
           speed outright — if the clip's timeline was misread, the number is
           wrong by exactly this factor and nothing else would reveal it. */}
       {timing && (
-        <p
-          style={{
-            fontSize: 13,
-            color: '#555',
-            background: '#f6f7f9',
-            padding: '8px 10px',
-            borderRadius: 6,
-          }}
-        >
+        <p className={styles.timingNote}>
           Clip timeline {Math.round(timing.timelineFrameRate)}fps
           {timing.measuredTimelineFrameRate === null ? ' (assumed — not measurable)' : ' (measured)'},
           filmed at {timing.captureFrameRate}fps —{' '}
@@ -383,23 +376,25 @@ export function Record() {
       )}
 
       {clip && detectionFailure && !submitting && (
-        <section style={{ padding: 12, border: '1px solid #f0b429', background: '#fffaf0' }}>
-          <h2 style={{ marginTop: 0 }}>Couldn't track the ball on that clip</h2>
-          <p style={{ color: '#555' }}>
+        <section className={styles.failureCard}>
+          <h2 className={styles.failureTitle}>Couldn't track the ball on that clip</h2>
+          <p className={styles.helperText}>
             {detectionFailure.modelLoadError
               ? `The detection model failed to load: ${detectionFailure.modelLoadError}`
               : `Scanned ${detectionFailure.framesScanned} frames and found ${detectionFailure.detectionsFound} usable sighting${detectionFailure.detectionsFound === 1 ? '' : 's'} (need at least 2). Highest confidence seen: ${(detectionFailure.maxConfidenceSeen * 100).toFixed(0)}%.`}
           </p>
-          <p style={{ color: '#555' }}>
+          <p className={styles.helperText}>
             Try a clip with a clearer, closer, less-obstructed view of the ball — see the recording
             guide at the top of this screen for what tends to work.
           </p>
-          <button onClick={reset}>Try another clip</button>
+          <button className={styles.primaryButton} onClick={reset}>
+            Try another clip
+          </button>
         </section>
       )}
 
-      {submitting && <p>Submitting…</p>}
-      {error && clip && !detectionFailure && <p style={{ color: 'crimson' }}>{error}</p>}
+      {submitting && <p className={styles.statusText}>Submitting…</p>}
+      {error && clip && !detectionFailure && <p className={styles.errorText}>{error}</p>}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
+import styles from './Auth.module.css'
 
 export function SignIn() {
   const { user, signIn } = useAuth()
@@ -26,23 +27,32 @@ export function SignIn() {
   }
 
   return (
-    <div style={{ maxWidth: 360, margin: '48px auto', fontFamily: 'system-ui, sans-serif' }}>
-      <h1>Sign in</h1>
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+    <div className={styles.page}>
+      <h1 className={styles.title}>QuickSpike</h1>
+      <p className={styles.subtitle}>Sign in to track your speed.</p>
+      <form onSubmit={handleSubmit} className={styles.form}>
         <input
+          className={styles.input}
+          type="email"
+          placeholder="Email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+        <input
+          className={styles.input}
           type="password"
           placeholder="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
         />
-        {error && <p style={{ color: 'crimson' }}>{error}</p>}
-        <button type="submit" disabled={submitting}>
+        {error && <p className={styles.error}>{error}</p>}
+        <button className={styles.submit} type="submit" disabled={submitting}>
           {submitting ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
-      <p>
+      <p className={styles.footer}>
         No account? <Link to="/signup">Sign up</Link>
       </p>
     </div>

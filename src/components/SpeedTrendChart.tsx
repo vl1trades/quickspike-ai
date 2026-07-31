@@ -6,13 +6,13 @@ import type { SpeedPoint } from '../lib/progressStats'
 // hover on touch), it directly labels the two points that matter — the
 // latest reading and the personal best.
 const COLORS = {
-  line: '#2563eb',
-  area: 'rgba(37, 99, 235, 0.10)',
-  pr: '#f59e0b',
-  grid: '#e5e7eb',
-  ink: '#1f2937',
-  muted: '#6b7280',
-  surface: '#ffffff',
+  line: '#3987e5',
+  area: 'rgba(57, 135, 229, 0.14)',
+  pr: '#d95926',
+  grid: '#2c2c2a',
+  ink: '#ffffff',
+  muted: '#898781',
+  surface: '#1a1a19',
 }
 
 const WIDTH = 640

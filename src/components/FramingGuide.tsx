@@ -39,11 +39,25 @@ export function FramingGuide({ onReady }: { onReady: () => void }) {
         {TIPS.map((tip) => (
           <li key={tip.title} style={{ marginBottom: 12 }}>
             <strong>{tip.title}</strong>
-            <p style={{ margin: '4px 0 0', color: '#555' }}>{tip.detail}</p>
+            <p style={{ margin: '4px 0 0', color: 'var(--ink-secondary)' }}>{tip.detail}</p>
           </li>
         ))}
       </ul>
-      <button onClick={onReady}>Got it, let's record</button>
+      <button
+        onClick={onReady}
+        style={{
+          background: 'var(--accent)',
+          color: 'var(--accent-ink)',
+          border: 'none',
+          borderRadius: 10,
+          padding: '12px 24px',
+          fontSize: 15,
+          fontWeight: 700,
+          cursor: 'pointer',
+        }}
+      >
+        Got it, let's record
+      </button>
     </div>
   )
 }

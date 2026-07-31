@@ -13,8 +13,8 @@ export default defineConfig({
         name: 'QuickSpike',
         short_name: 'QuickSpike',
         description: 'AI-powered volleyball speed tracking and training',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        theme_color: '#0d0d0d',
+        background_color: '#0d0d0d',
         display: 'standalone',
         start_url: '/',
         icons: [

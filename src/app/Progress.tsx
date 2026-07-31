@@ -8,9 +8,9 @@ import {
   speedSeries,
 } from '../lib/progressStats'
 import { SpeedTrendChart } from '../components/SpeedTrendChart'
-import { UnitToggle } from '../components/UnitToggle'
 import { useSpeedUnit } from '../lib/SpeedUnitContext'
 import { toDisplaySpeed, unitLabel } from '../lib/units'
+import styles from './Progress.module.css'
 
 type TypeFilter = 'all' | AttemptType
 
@@ -57,86 +57,58 @@ export function Progress() {
   const comparison = useMemo(() => latestVsPreviousSession(sessions), [sessions])
   const bests = useMemo(() => bestSpeedByType(attempts ?? []), [attempts])
 
-  if (error) return <p style={{ color: 'crimson', padding: 16 }}>{error}</p>
-  if (!attempts) return <p style={{ padding: 16 }}>Loading…</p>
+  if (error) return <p style={{ color: 'var(--critical)' }}>{error}</p>
+  if (!attempts) return <p>Loading…</p>
 
   return (
-    <div style={{ maxWidth: 720, margin: '0 auto', padding: 16, fontFamily: 'system-ui, sans-serif' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <h1 style={{ margin: 0 }}>Progress</h1>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <UnitToggle />
-          <Link to="/record">Record</Link>
-        </div>
-      </div>
+    <div>
+      <h1>Progress</h1>
 
       {attempts.length === 0 ? (
-        <p style={{ color: '#555' }}>
+        <p className={styles.empty}>
           No attempts yet. <Link to="/record">Record your first</Link> and your trend shows up here.
         </p>
       ) : (
         <>
-          {/* Personal bests */}
-          <section style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap' }}>
+          <section className={styles.bests}>
             {Object.entries(bests).map(([type, best]) => (
-              <div
-                key={type}
-                style={{ flex: '1 1 140px', padding: 12, border: '1px solid #e5e7eb', borderRadius: 10, background: '#fff' }}
-              >
-                <div style={{ fontSize: 12, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                  {TYPE_LABEL[type] ?? type} best
-                </div>
-                <div style={{ fontSize: 28, fontWeight: 800, color: '#1f2937' }}>
-                  {Math.round(toDisplaySpeed(best, unit))}{' '}
-                  <span style={{ fontSize: 14, fontWeight: 600, color: '#6b7280' }}>{unitLabel(unit)}</span>
+              <div key={type} className={styles.bestCard}>
+                <div className={styles.bestLabel}>{TYPE_LABEL[type] ?? type} best</div>
+                <div className={styles.bestValue}>
+                  {Math.round(toDisplaySpeed(best, unit))} <span className={styles.bestUnit}>{unitLabel(unit)}</span>
                 </div>
               </div>
             ))}
           </section>
 
-          {/* vs. last session */}
           {comparison && (
-            <p style={{ marginBottom: 16, fontSize: 15 }}>
+            <p className={styles.comparison}>
               Best this session:{' '}
               <strong>
                 {Math.round(toDisplaySpeed(comparison.latestBestMph, unit))} {unitLabel(unit)}
               </strong>{' '}
-              <span
-                style={{
-                  color: comparison.deltaMph >= 0 ? '#1a7a3a' : '#b45309',
-                  fontWeight: 700,
-                }}
-              >
+              <span className={comparison.deltaMph >= 0 ? styles.deltaGood : styles.deltaBad}>
                 ({comparison.deltaMph >= 0 ? '+' : ''}
                 {Math.round(toDisplaySpeed(comparison.deltaMph, unit))} vs. last session)
               </span>
             </p>
           )}
 
-          {/* Type filter */}
-          <div style={{ marginBottom: 12 }}>
+          <div className={styles.pillRow}>
             {TYPE_FILTERS.map((f) => (
               <button
                 key={f.value}
+                type="button"
+                className={`${styles.pill} ${filter === f.value ? styles.active : ''}`}
                 onClick={() => setFilter(f.value)}
-                style={{
-                  marginRight: 8,
-                  padding: '4px 12px',
-                  borderRadius: 999,
-                  border: '1px solid #d1d5db',
-                  background: filter === f.value ? '#2563eb' : '#fff',
-                  color: filter === f.value ? '#fff' : '#374151',
-                  cursor: 'pointer',
-                }}
               >
                 {f.label}
               </button>
             ))}
           </div>
 
-          {/* Trend */}
-          <section style={{ marginBottom: 24 }}>
-            <h2 style={{ fontSize: 15, color: '#374151' }}>Speed trend</h2>
+          <section className={styles.section}>
+            <div className={styles.sectionTitle}>Speed trend</div>
             <SpeedTrendChart
               points={series.map((p) => ({ timestampMs: p.timestampMs, speedMph: toDisplaySpeed(p.speedMph, unit) }))}
               unitLabel={unitLabel(unit)}
@@ -144,41 +116,21 @@ export function Progress() {
             />
           </section>
 
-          {/* History */}
           <section>
-            <h2 style={{ fontSize: 15, color: '#374151' }}>History</h2>
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div className={styles.sectionTitle}>History</div>
+            <ul className={styles.list}>
               {filtered.map((a) => (
                 <li key={a.id}>
-                  <Link
-                    to={`/result/${a.id}`}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '10px 12px',
-                      border: '1px solid #e5e7eb',
-                      borderRadius: 8,
-                      textDecoration: 'none',
-                      color: 'inherit',
-                      background: '#fff',
-                    }}
-                  >
+                  <Link to={`/result/${a.id}`} className={styles.row}>
                     <span>
-                      <strong style={{ fontSize: 18 }}>
+                      <span className={styles.rowSpeed}>
                         {Math.round(toDisplaySpeed(a.estimated_speed_mph, unit))} {unitLabel(unit)}
-                      </strong>{' '}
-                      <span style={{ color: '#6b7280' }}>{TYPE_LABEL[a.attempt_type] ?? a.attempt_type}</span>
-                      {a.is_pr && (
-                        <span style={{ marginLeft: 8, color: '#f59e0b', fontWeight: 700, fontSize: 13 }}>★ PR</span>
-                      )}
-                      {a.confidence_level === 'low' && (
-                        <span style={{ marginLeft: 8, color: '#b45309', fontSize: 12 }}>low confidence</span>
-                      )}
+                      </span>
+                      <span className={styles.rowType}>{TYPE_LABEL[a.attempt_type] ?? a.attempt_type}</span>
+                      {a.is_pr && <span className={styles.rowPr}>★ PR</span>}
+                      {a.confidence_level === 'low' && <span className={styles.rowLowConfidence}>low confidence</span>}
                     </span>
-                    <span style={{ color: '#9ca3af', fontSize: 13, whiteSpace: 'nowrap' }}>
-                      {formatDateTime(a.created_at)}
-                    </span>
+                    <span className={styles.rowDate}>{formatDateTime(a.created_at)}</span>
                   </Link>
                 </li>
               ))}

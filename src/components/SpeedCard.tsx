@@ -19,13 +19,13 @@ export function drawSpeedCard(canvas: HTMLCanvasElement, data: SpeedCardData) {
   if (!ctx) return
 
   const gradient = ctx.createLinearGradient(0, 0, 0, CARD_HEIGHT)
-  gradient.addColorStop(0, '#0f172a')
-  gradient.addColorStop(1, '#1e293b')
+  gradient.addColorStop(0, '#0d0d0d')
+  gradient.addColorStop(1, '#1a1a19')
   ctx.fillStyle = gradient
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT)
 
   ctx.textAlign = 'center'
-  ctx.fillStyle = '#94a3b8'
+  ctx.fillStyle = '#898781'
   ctx.font = '28px system-ui, sans-serif'
   ctx.fillText(data.attemptType.toUpperCase(), CARD_WIDTH / 2, 160)
 
@@ -33,17 +33,17 @@ export function drawSpeedCard(canvas: HTMLCanvasElement, data: SpeedCardData) {
   ctx.font = 'bold 120px system-ui, sans-serif'
   ctx.fillText(Math.round(toDisplaySpeed(data.speedMph, data.unit)).toString(), CARD_WIDTH / 2, 320)
 
-  ctx.fillStyle = '#94a3b8'
+  ctx.fillStyle = '#898781'
   ctx.font = '32px system-ui, sans-serif'
   ctx.fillText(unitLabel(data.unit), CARD_WIDTH / 2, 380)
 
   if (data.isPr) {
-    ctx.fillStyle = '#facc15'
+    ctx.fillStyle = '#d95926'
     ctx.font = 'bold 36px system-ui, sans-serif'
     ctx.fillText('★ NEW PERSONAL RECORD ★', CARD_WIDTH / 2, 460)
   }
 
-  ctx.fillStyle = '#64748b'
+  ctx.fillStyle = '#898781'
   ctx.font = '20px system-ui, sans-serif'
   ctx.fillText('QuickSpike — training-grade estimate', CARD_WIDTH / 2, CARD_HEIGHT - 40)
 }
