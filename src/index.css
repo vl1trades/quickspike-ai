@@ -1,23 +1,82 @@
-:root {
-  --page: #0d0d0d;
-  --surface: #1a1a19;
-  --ink: #ffffff;
-  --ink-secondary: #c3c2b7;
-  --ink-muted: #898781;
-  --border: rgba(255, 255, 255, 0.1);
+/* QuickSpike design system.
+ *
+ * One committed dark theme — near-black with a blue cast, not neutral grey.
+ * The app is used in gyms and on outdoor courts (PRD §12), so the base is dark
+ * enough to stay readable in a bright hall without the screen becoming a
+ * mirror, and the accents are saturated enough to survive glare.
+ *
+ * Two accent families, deliberately: blue carries navigation and anything the
+ * app is confident about, warm orange/gold carries records and rewards. That
+ * split is what keeps a PR from looking like just another button. */
 
-  --accent: #d95926;
+:root {
+  /* --- surfaces (page is darkest, each step lifts toward the viewer) --- */
+  --page: #04060f;
+  --page-2: #070b18;
+  --surface: #0b1120;
+  --surface-2: #111a2f;
+  --surface-3: #17233f;
+  /* Sticky chrome sits over scrolling content; the blur is what stops text
+     from showing through legibly rather than the alpha alone. */
+  --glass: rgba(9, 14, 28, 0.78);
+
+  --border: rgba(122, 162, 255, 0.1);
+  --border-strong: rgba(122, 162, 255, 0.22);
+
+  /* --- ink --- */
+  --ink: #eef3ff;
+  --ink-secondary: #a3b2d2;
+  --ink-muted: #64749a;
+
+  /* --- accents --- */
+  --accent: #2e7bff;
+  --accent-bright: #5aa0ff;
+  --accent-soft: rgba(46, 123, 255, 0.14);
   --accent-ink: #ffffff;
 
-  --good: #0ca30c;
-  --warning: #fab219;
-  --critical: #d03b3b;
-  --sequential: #3987e5;
+  /* Records, PRs, "you beat it" — the one warm family, used sparingly so it
+     keeps meaning something. */
+  --hot: #ff5a36;
+  --hot-soft: rgba(255, 90, 54, 0.14);
+  --gold: #ffc24b;
+  --gold-soft: rgba(255, 194, 75, 0.14);
+
+  /* --- status --- */
+  --good: #2fd98a;
+  --good-soft: rgba(47, 217, 138, 0.14);
+  --warning: #ffb020;
+  --critical: #ff5a6e;
+  --critical-soft: rgba(255, 90, 110, 0.14);
+
+  /* --- shape --- */
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-full: 999px;
+
+  /* --- depth. Dark UI reads depth from glow + a hairline top highlight far
+         better than from drop shadows, which mostly vanish on near-black. --- */
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 16px 40px rgba(0, 0, 0, 0.55);
+  --glow-accent: 0 0 0 1px rgba(46, 123, 255, 0.35), 0 8px 32px rgba(46, 123, 255, 0.28);
+  --glow-hot: 0 0 0 1px rgba(255, 90, 54, 0.35), 0 8px 32px rgba(255, 90, 54, 0.3);
+
+  /* --- motion. Everything animates on these four values so the whole app
+         accelerates and settles the same way; --ease-spring overshoots very
+         slightly, which is what makes a press feel physical. --- */
+  --dur-fast: 130ms;
+  --dur: 220ms;
+  --dur-slow: 420ms;
+  --dur-reveal: 900ms;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
   --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  --mono: ui-monospace, 'SF Mono', Consolas, monospace;
 
-  font: 16px/145% var(--sans);
+  font: 16px/1.45 var(--sans);
   letter-spacing: 0.1px;
   color-scheme: dark;
   color: var(--ink);
@@ -36,6 +95,15 @@ body {
   margin: 0;
   min-height: 100svh;
   background: var(--page);
+  /* Two fixed radial washes keep the near-black from reading as flat grey and
+     give the app the "lit from above" feel of the reference. Fixed (not
+     scrolling) so the light source stays put as content moves under it. */
+  background-image:
+    radial-gradient(120% 70% at 50% -10%, rgba(46, 123, 255, 0.18) 0%, transparent 60%),
+    radial-gradient(90% 50% at 100% 0%, rgba(90, 60, 220, 0.12) 0%, transparent 55%);
+  background-attachment: fixed;
+  /* Stops iOS rubber-band scroll from revealing white behind the page. */
+  overscroll-behavior-y: none;
 }
 
 #root {
@@ -45,21 +113,27 @@ body {
 }
 
 h1,
-h2 {
+h2,
+h3 {
   font-family: var(--sans);
-  font-weight: 700;
+  font-weight: 750;
   color: var(--ink);
   margin: 0 0 8px;
 }
 
 h1 {
-  font-size: 28px;
-  letter-spacing: -0.4px;
+  font-size: 26px;
+  letter-spacing: -0.5px;
 }
 
 h2 {
-  font-size: 20px;
-  letter-spacing: -0.2px;
+  font-size: 19px;
+  letter-spacing: -0.3px;
+}
+
+h3 {
+  font-size: 15px;
+  letter-spacing: -0.1px;
 }
 
 p {
@@ -68,20 +142,136 @@ p {
 }
 
 a {
-  color: var(--accent);
+  color: var(--accent-bright);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
 }
 
 button,
 input,
-select {
+select,
+textarea {
   font-family: var(--sans);
+  font-size: 15px;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* Keyboard focus stays visible everywhere; pointer focus does not, so taps
+   don't leave a ring stuck on a card. */
+:focus-visible {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 code {
   font-family: var(--mono);
-  font-size: 14px;
-  border-radius: 4px;
-  padding: 4px 8px;
-  background: var(--surface);
+  font-size: 13px;
+  border-radius: 6px;
+  padding: 3px 7px;
+  background: var(--surface-2);
   color: var(--ink);
+}
+
+/* Tabular figures so a counting-up speed number doesn't jitter horizontally
+   as digits change width mid-animation. */
+.numeric {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* ---------------------------------------------------------------------------
+ * Shared keyframes. Declared once here rather than per-module so every screen
+ * animates on the same vocabulary (and so CSS Modules don't each ship their
+ * own scoped copy of an identical @keyframes).
+ * ------------------------------------------------------------------------ */
+
+@keyframes qs-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes qs-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes qs-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Sweep for skeleton placeholders. */
+@keyframes qs-shimmer {
+  from {
+    background-position: -160% 0;
+  }
+  to {
+    background-position: 260% 0;
+  }
+}
+
+/* Slow breathing glow — used on live/recording affordances so "armed" state is
+   readable without a hard blinking light. */
+@keyframes qs-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes qs-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Utility classes for entrance animations on plain elements. */
+.qs-rise {
+  animation: qs-rise var(--dur-slow) var(--ease) both;
+}
+
+.qs-fade {
+  animation: qs-fade-in var(--dur) var(--ease) both;
+}
+
+/* Motion here is decorative, never the only signal — nothing below conveys
+   information that a static reading of the screen would miss, so cutting it
+   entirely is safe. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

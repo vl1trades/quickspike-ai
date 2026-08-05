@@ -1,13 +1,18 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
-import { createProfile, type AgeBracket, type Gender } from '../api/profiles'
-import styles from './Onboarding.module.css'
+import { createProfile } from '../api/profiles'
+import type { AgeBracket, Gender } from '../lib/profileTypes'
+import { BrandMark } from '../components/BrandMark'
+import styles from './Auth.module.css'
 
 // Collects the fields required by profiles.age_bracket (NOT NULL) and the
-// ones the future leaderboard fairness segmentation depends on (PRD §7.3:
-// segmented by attempt type, gender, and age bracket) — asked once, up
-// front, rather than backfilled later when leaderboards ship.
+// ones leaderboard fairness segmentation depends on (PRD §7.3: segmented by
+// attempt type, gender, and age bracket) — asked once, up front, rather than
+// backfilled later.
+//
+// School/club/city are optional here and editable later from Profile; each one
+// filled in unlocks the matching leaderboard scope.
 export function Onboarding() {
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -28,7 +33,7 @@ export function Onboarding() {
     setError(null)
     try {
       await createProfile(user.id, { displayName, ageBracket, gender, school, club, city })
-      navigate('/record')
+      navigate('/home')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save profile')
     } finally {
@@ -38,10 +43,13 @@ export function Onboarding() {
 
   return (
     <div className={styles.page}>
+      <BrandMark />
+
       <h1 className={styles.title}>Tell us about you</h1>
       <p className={styles.subtitle}>
         This keeps leaderboards fair — you're only ever ranked against players in the same bracket.
       </p>
+
       <form onSubmit={handleSubmit} className={styles.form}>
         <input
           className={styles.input}
@@ -50,6 +58,7 @@ export function Onboarding() {
           onChange={(e) => setDisplayName(e.target.value)}
           required
         />
+
         <label className={styles.label}>
           Age bracket
           <select
@@ -62,14 +71,20 @@ export function Onboarding() {
             <option value="adult">Adult</option>
           </select>
         </label>
+
         <label className={styles.label}>
-          Gender (optional, for fair leaderboard brackets)
-          <select className={styles.select} value={gender} onChange={(e) => setGender(e.target.value as Gender)}>
+          Gender (for fair brackets)
+          <select
+            className={styles.select}
+            value={gender}
+            onChange={(e) => setGender(e.target.value as Gender)}
+          >
             <option value="unspecified">Prefer not to say</option>
             <option value="female">Female</option>
             <option value="male">Male</option>
           </select>
         </label>
+
         <input
           className={styles.input}
           placeholder="School (optional)"
@@ -88,11 +103,18 @@ export function Onboarding() {
           value={city}
           onChange={(e) => setCity(e.target.value)}
         />
+
         {error && <p className={styles.error}>{error}</p>}
+
         <button className={styles.submit} type="submit" disabled={submitting}>
           {submitting ? 'Saving…' : 'Continue'}
         </button>
       </form>
+
+      <p className={styles.legal}>
+        Each of school, club and city you fill in unlocks that leaderboard. You can change any of
+        this later from your profile.
+      </p>
     </div>
   )
 }

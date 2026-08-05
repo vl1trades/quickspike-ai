@@ -1,0 +1,17 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  animation: qs-page-enter var(--dur-slow) var(--ease) both;
+}
+
+@keyframes qs-page-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

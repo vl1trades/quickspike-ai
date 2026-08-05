@@ -1,7 +1,8 @@
 import { supabase } from '../lib/supabaseClient'
+import type { AgeBracket, Gender } from '../lib/profileTypes'
 
-export type AgeBracket = 'youth' | 'high_school' | 'adult'
-export type Gender = 'male' | 'female' | 'unspecified'
+// See api/attempts for why these are defined in a pure module and re-exported.
+export type { AgeBracket, Gender }
 
 export interface Profile {
   id: string
@@ -41,6 +42,40 @@ export async function createProfile(userId: string, input: CreateProfileInput): 
       club: input.club || null,
       city: input.city || null,
     })
+    .select()
+    .single()
+
+  if (error) throw error
+  return data
+}
+
+export interface UpdateProfileInput {
+  displayName?: string
+  gender?: Gender
+  ageBracket?: AgeBracket
+  school?: string | null
+  club?: string | null
+  city?: string | null
+}
+
+// School/club/city are what unlock the matching leaderboard scopes (PRD §7.3),
+// so they need to be editable after onboarding — a user who joins a club later
+// shouldn't have to recreate their account to appear on its board.
+export async function updateProfile(userId: string, input: UpdateProfileInput): Promise<Profile> {
+  const patch: Record<string, unknown> = {}
+  if (input.displayName !== undefined) patch.display_name = input.displayName
+  if (input.gender !== undefined) patch.gender = input.gender
+  if (input.ageBracket !== undefined) patch.age_bracket = input.ageBracket
+  // Empty strings become null so an emptied field actually clears the scope
+  // rather than creating a board keyed on "".
+  if (input.school !== undefined) patch.school = input.school || null
+  if (input.club !== undefined) patch.club = input.club || null
+  if (input.city !== undefined) patch.city = input.city || null
+
+  const { data, error } = await supabase
+    .from('profiles')
+    .update(patch)
+    .eq('id', userId)
     .select()
     .single()
 

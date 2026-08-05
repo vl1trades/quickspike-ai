@@ -1,0 +1,84 @@
+.guide {
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  margin-bottom: 18px;
+  animation: qs-rise var(--dur-slow) var(--ease) both;
+}
+
+.title {
+  margin: 0 0 4px;
+}
+
+.subtitle {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+}
+
+.list {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  animation: qs-rise var(--dur-slow) var(--ease) both;
+  transition: border-color var(--dur) var(--ease);
+}
+
+.item:hover {
+  border-color: var(--border-strong);
+}
+
+.diagram {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 44px;
+  color: var(--accent-bright);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  padding: 4px;
+}
+
+.diagram svg {
+  width: 100%;
+  height: 100%;
+}
+
+.copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.step {
+  display: inline-block;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: var(--ink-muted);
+  margin-bottom: 2px;
+}
+
+.itemTitle {
+  margin: 0 0 3px;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.itemDetail {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
+}

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
+import { useStats } from '../lib/StatsContext'
 import { useCameraCapture } from '../capture/useCameraCapture'
 import { loadClip, type LoadedClip } from '../capture/frameExtractor'
 import { FramingGuide } from '../components/FramingGuide'
+import { Button, Pill } from '../components/Primitives'
+import { AnalysisOverlay } from '../components/AnalysisOverlay'
 import {
   calibrateFocalLength,
   estimateSpeedFromClip,
@@ -14,17 +17,18 @@ import {
 } from '../inference/ballDetector'
 import type { CameraCalibration } from '../inference/speedCalc'
 import { uploadClip } from '../api/storage'
-import { submitAttempt, type AttemptType } from '../api/attempts'
+import { submitAttempt } from '../api/attempts'
+import { ATTEMPT_TYPES, ATTEMPT_TYPE_LONG_LABEL, type AttemptType } from '../lib/attemptTypes'
 import styles from './Record.module.css'
 
-// 'hit' is intentionally omitted from the UI — it's the same action as a
-// spike, so offering both just confused the choice. The DB check constraint
-// and leaderboard scopes still allow 'hit' for any historical rows, but new
-// attempts are only ever 'serve' or 'spike'.
-const ATTEMPT_TYPES: { value: AttemptType; label: string }[] = [
-  { value: 'serve', label: 'Serve' },
-  { value: 'spike', label: 'Spike / Attack' },
-]
+// All three PRD §7.1 attempt types. 'hit' was dropped from the UI early on as
+// being indistinguishable from a spike; it's back because the PRD calls for
+// all three and a practice rep is something players want logged without it
+// polluting their spike PR.
+const ATTEMPT_TYPE_OPTIONS = ATTEMPT_TYPES.map((value) => ({
+  value,
+  label: ATTEMPT_TYPE_LONG_LABEL[value],
+}))
 
 // Rates an uploaded clip could have been SHOT at. This is the one thing the
 // app genuinely can't work out for itself: a phone's 240fps Slo-Mo usually
@@ -43,9 +47,11 @@ const UPLOAD_TIMELINE_FRAME_RATE_FALLBACK = 30
 // measure, which is what a focal-length calibration measurement needs.
 const CALIBRATION_DISTANCE_METERS = 0.6
 const CALIBRATION_STORAGE_KEY = 'quickspike.focalLengthPx'
+const GUIDE_SEEN_KEY = 'quickspike.guideSeen'
 
 export function Record() {
   const { user } = useAuth()
+  const { refresh } = useStats()
   const navigate = useNavigate()
   const capture = useCameraCapture()
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -58,8 +64,13 @@ export function Record() {
   const [calibrationError, setCalibrationError] = useState<string | null>(null)
   const [calibrationQuality, setCalibrationQuality] = useState<{ detected: number; sampled: number } | null>(null)
 
-  const [guideAcknowledged, setGuideAcknowledged] = useState(false)
-  const [attemptType, setAttemptType] = useState<AttemptType>('serve')
+  // Remembered across sessions: re-reading the same five tips before every
+  // single recording is exactly the "lecture" PRD §12 warns against. It stays
+  // reachable from the header button.
+  const [guideAcknowledged, setGuideAcknowledged] = useState(
+    () => localStorage.getItem(GUIDE_SEEN_KEY) === '1',
+  )
+  const [attemptType, setAttemptType] = useState<AttemptType>('spike')
   const [clip, setClip] = useState<LoadedClip | null>(null)
   const [isUpload, setIsUpload] = useState(false)
   const [uploadCaptureFrameRate, setUploadCaptureFrameRate] = useState(UPLOAD_CAPTURE_FRAME_RATES[0])
@@ -74,6 +85,11 @@ export function Record() {
   useEffect(() => {
     preloadBallDetector()
   }, [])
+
+  const acknowledgeGuide = () => {
+    localStorage.setItem(GUIDE_SEEN_KEY, '1')
+    setGuideAcknowledged(true)
+  }
 
   const reset = () => {
     setClip(null)
@@ -181,13 +197,22 @@ export function Record() {
         videoPath,
         deviceFrameRate,
       })
+      // The shared stats cache is now stale — a new attempt changes the
+      // streak, the bests, and possibly a badge. Refresh before navigating so
+      // Home and Progress don't show pre-submit numbers when the user gets
+      // back to them.
+      void refresh()
       // Passed via router state (not persisted) so a fresh submit can show
       // its own diagnostics on the Result screen without a devtools cable —
       // browsing to the same result later (e.g. from Progress) won't have
       // this state and just won't render the debug block. See M0 open
       // question in docs/HANDOFF.md.
       navigate(`/result/${attempt.id}`, {
-        state: { diagnostics: result.diagnostics, peakWindowStats: result.estimate.peakWindowStats },
+        state: {
+          diagnostics: result.diagnostics,
+          peakWindowStats: result.estimate.peakWindowStats,
+          fresh: true,
+        },
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not submit attempt')
@@ -227,109 +252,166 @@ export function Record() {
     )
   }
 
+  const busy = autoDetecting || submitting
+
+  if (!guideAcknowledged) {
+    return <FramingGuide onReady={acknowledgeGuide} />
+  }
+
   return (
-    <div>
-      <h1>Record</h1>
+    <div className={styles.page}>
+      <AnalysisOverlay
+        active={busy}
+        stage={submitting ? 'submitting' : 'analyzing'}
+        isUpload={isUpload}
+      />
 
-      {!guideAcknowledged && <FramingGuide onReady={() => setGuideAcknowledged(true)} />}
+      <header className={styles.header}>
+        <div>
+          <h1 className={styles.title}>Record</h1>
+          <p className={styles.subtitle}>
+            {focalLengthPx === null ? 'One-time calibration first' : 'Line up the shot and go'}
+          </p>
+        </div>
+        <button type="button" className={styles.guideButton} onClick={() => setGuideAcknowledged(false)}>
+          Setup guide
+        </button>
+      </header>
 
-      {guideAcknowledged && focalLengthPx === null && !clip && (
-        <section className={styles.section}>
-          <h2>Quick calibration</h2>
+      {/* ---------- calibration ---------- */}
+      {focalLengthPx === null && !clip && (
+        <section className={styles.card}>
+          <div className={styles.cardHead}>
+            <h2 className={styles.cardTitle}>Quick calibration</h2>
+            <Pill tone="accent">One time</Pill>
+          </div>
           <p className={styles.helperText}>
-            Hold the volleyball at arm's length (about {Math.round(CALIBRATION_DISTANCE_METERS * 100)}cm),
-            centered and fully in frame, and hold it steady for about a second after you tap Capture.
-            This is what lets speed be measured accurately no matter which direction a spike travels —
-            including toward or away from the camera. It's a one-time setup: you won't need to redo it
-            unless you change phones or zoom level.
+            Hold the volleyball at arm's length (about{' '}
+            {Math.round(CALIBRATION_DISTANCE_METERS * 100)}cm), centered and fully in frame, and hold
+            steady for about a second after you tap Capture. This is what lets speed be measured
+            correctly no matter which direction the ball travels — including straight at the camera.
           </p>
-          <p className={styles.warningBox}>
-            For a trustworthy number, record on a phone. Phone cameras shoot at 120–240fps; a laptop
-            webcam is usually only 30fps, which is too slow to catch a real spike and will read low
-            speeds with a "low confidence" label.
-          </p>
+
+          <div className={styles.notice}>
+            Record on a phone for a trustworthy number. Phones shoot at 120–240fps; a laptop webcam
+            is usually 30fps, too slow to catch a real spike — those read low and get an estimated
+            range instead of a figure.
+          </div>
 
           {capture.error && <p className={styles.errorText}>{capture.error}</p>}
           {calibrationError && <p className={styles.errorText}>{calibrationError}</p>}
 
-          <video ref={capture.videoRef} className={styles.video} playsInline muted />
-
-          <div className={styles.controls}>
-            {!capture.isPreviewing && (
-              <button className={styles.primaryButton} onClick={capture.startPreview}>
-                Start camera
-              </button>
-            )}
+          <div className={styles.viewfinder}>
+            <video ref={capture.videoRef} className={styles.video} playsInline muted />
             {capture.isPreviewing && (
-              <button className={styles.primaryButton} onClick={handleCaptureCalibration} disabled={calibrating}>
-                {calibrating ? 'Calibrating…' : 'Capture'}
-              </button>
+              <div className={styles.reticle} aria-hidden="true">
+                <span className={styles.reticleRing} />
+              </div>
+            )}
+            {!capture.isPreviewing && (
+              <div className={styles.viewfinderIdle}>Camera off</div>
             )}
           </div>
+
+          {!capture.isPreviewing ? (
+            <Button full onClick={capture.startPreview}>
+              Start camera
+            </Button>
+          ) : (
+            <Button full onClick={handleCaptureCalibration} disabled={calibrating}>
+              {calibrating ? 'Calibrating…' : 'Capture calibration'}
+            </Button>
+          )}
         </section>
       )}
 
-      {guideAcknowledged && focalLengthPx !== null && !clip && (
+      {/* ---------- ready to record ---------- */}
+      {focalLengthPx !== null && !clip && (
         <>
-          <div className={styles.topRow}>
-            <div className={styles.radioRow}>
-              {ATTEMPT_TYPES.map((t) => (
-                <label key={t.value} className={styles.radioLabel}>
-                  <input
-                    type="radio"
-                    checked={attemptType === t.value}
-                    onChange={() => setAttemptType(t.value)}
-                  />
-                  {t.label}
-                </label>
-              ))}
-            </div>
-            <button className={styles.recalibrateButton} onClick={handleRecalibrate}>
-              Recalibrate
-            </button>
+          <div className={styles.typeRow} role="radiogroup" aria-label="Attempt type">
+            {ATTEMPT_TYPE_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={attemptType === option.value}
+                className={`${styles.typeButton} ${attemptType === option.value ? styles.typeActive : ''}`}
+                onClick={() => setAttemptType(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
 
           {calibrationQuality && (
-            <p className={`${styles.qualityBanner} ${calibrationQuality.detected >= 4 ? styles.qualityGood : styles.qualityWeak}`}>
-              Calibrated — ball detected in {calibrationQuality.detected} of {calibrationQuality.sampled}{' '}
-              frames.
+            <div
+              className={`${styles.qualityBanner} ${
+                calibrationQuality.detected >= 4 ? styles.qualityGood : styles.qualityWeak
+              }`}
+            >
+              Calibrated — ball detected in {calibrationQuality.detected} of{' '}
+              {calibrationQuality.sampled} frames.
               {calibrationQuality.detected < 4 &&
-                ' That’s a weak read; consider tapping Recalibrate with the ball held steadier and fully in frame.'}
-            </p>
+                " That's a weak read; recalibrate with the ball held steadier and fully in frame."}
+            </div>
           )}
 
           {capture.error && <p className={styles.errorText}>{capture.error}</p>}
           {error && <p className={styles.errorText}>{error}</p>}
 
-          <video ref={capture.videoRef} className={styles.video} playsInline muted />
+          <div className={styles.viewfinder}>
+            <video ref={capture.videoRef} className={styles.video} playsInline muted />
+            {!capture.isPreviewing && <div className={styles.viewfinderIdle}>Camera off</div>}
+            {capture.isRecording && (
+              <div className={styles.recBadge}>
+                <span className={styles.recDot} aria-hidden="true" />
+                REC
+              </div>
+            )}
+          </div>
 
-          <div className={styles.controls}>
+          <div className={styles.shutterRow}>
             {!capture.isPreviewing && (
-              <button className={styles.primaryButton} onClick={capture.startPreview}>
+              <Button full onClick={capture.startPreview}>
                 Start camera
-              </button>
+              </Button>
             )}
             {capture.isPreviewing && !capture.isRecording && (
-              <button className={styles.primaryButton} onClick={capture.startRecording}>
-                Record
+              <button
+                type="button"
+                className={styles.shutter}
+                onClick={capture.startRecording}
+                aria-label="Start recording"
+              >
+                <span className={styles.shutterInner} />
               </button>
             )}
             {capture.isRecording && (
-              <button className={styles.primaryButton} onClick={handleStopRecording}>
-                Stop
+              <button
+                type="button"
+                className={`${styles.shutter} ${styles.shutterRecording}`}
+                onClick={handleStopRecording}
+                aria-label="Stop recording"
+              >
+                <span className={styles.shutterStop} />
               </button>
             )}
           </div>
 
-          <div className={styles.divider}>
+          <button type="button" className={styles.recalibrate} onClick={handleRecalibrate}>
+            Recalibrate camera
+          </button>
+
+          {/* ---------- upload fallback ---------- */}
+          <section className={styles.uploadCard}>
+            <h2 className={styles.cardTitle}>Or upload a clip</h2>
             <p className={styles.helperText}>
-              Can't record right now? Upload an existing clip instead. Only the first 240 frames get
-              analyzed, so trim it to just the swing for the best shot at a detection. Uploaded clips
-              use a simpler 2D estimate — the calibration above only applies to your own camera.
+              Only the first 240 frames get analyzed, so trim to just the swing. Uploaded clips use
+              the simpler 2D estimate — calibration only applies to your own live camera.
             </p>
 
             <label className={styles.selectLabel}>
-              Filmed at
+              <span className={styles.selectCaption}>Filmed at</span>
               <select
                 className={styles.select}
                 value={uploadCaptureFrameRate}
@@ -342,23 +424,27 @@ export function Record() {
                 ))}
               </select>
             </label>
+
             <p className={styles.smallHelperText}>
-              Pick the setting the phone recorded at, not how the clip looks when it plays. An iPhone
-              Slo-Mo clip is 240fps even though it plays back slowed — say 30fps for it and the speed
-              comes out 8× too low.
+              Pick what the phone recorded at, not how the clip looks when it plays. An iPhone Slo-Mo
+              clip is 240fps even though it plays back slowed — call it 30fps and the speed comes out
+              8× too low.
             </p>
+
             <input
               ref={fileInputRef}
               type="file"
               accept="video/*"
               onChange={handleFileSelected}
               className={styles.fileInput}
+              id="clip-upload"
             />
-          </div>
+            <label htmlFor="clip-upload" className={styles.fileLabel}>
+              Choose a video
+            </label>
+          </section>
         </>
       )}
-
-      {autoDetecting && <p className={styles.statusText}>Analyzing {isUpload ? 'the uploaded clip' : 'your swing'}…</p>}
 
       {/* Shown because the slow-motion correction multiplies the reported
           speed outright — if the clip's timeline was misread, the number is
@@ -366,8 +452,8 @@ export function Record() {
       {timing && (
         <p className={styles.timingNote}>
           Clip timeline {Math.round(timing.timelineFrameRate)}fps
-          {timing.measuredTimelineFrameRate === null ? ' (assumed — not measurable)' : ' (measured)'},
-          filmed at {timing.captureFrameRate}fps —{' '}
+          {timing.measuredTimelineFrameRate === null ? ' (assumed)' : ' (measured)'}, filmed at{' '}
+          {timing.captureFrameRate}fps —{' '}
           {timing.timeScale === 1
             ? 'no slow-motion correction needed'
             : `speeds scaled up ${(1 / timing.timeScale).toFixed(1)}× to real time`}
@@ -377,23 +463,29 @@ export function Record() {
 
       {clip && detectionFailure && !submitting && (
         <section className={styles.failureCard}>
-          <h2 className={styles.failureTitle}>Couldn't track the ball on that clip</h2>
+          <h2 className={styles.cardTitle}>Couldn't track the ball</h2>
           <p className={styles.helperText}>
             {detectionFailure.modelLoadError
               ? `The detection model failed to load: ${detectionFailure.modelLoadError}`
-              : `Scanned ${detectionFailure.framesScanned} frames and found ${detectionFailure.detectionsFound} usable sighting${detectionFailure.detectionsFound === 1 ? '' : 's'} (need at least 2). Highest confidence seen: ${(detectionFailure.maxConfidenceSeen * 100).toFixed(0)}%.`}
+              : `Scanned ${detectionFailure.framesScanned} frames and found ${detectionFailure.detectionsFound} usable sighting${
+                  detectionFailure.detectionsFound === 1 ? '' : 's'
+                } (need at least 2). Highest confidence seen: ${(
+                  detectionFailure.maxConfidenceSeen * 100
+                ).toFixed(0)}%.`}
           </p>
           <p className={styles.helperText}>
-            Try a clip with a clearer, closer, less-obstructed view of the ball — see the recording
-            guide at the top of this screen for what tends to work.
+            Try a clip with a clearer, closer, less obstructed view of the ball — the setup guide has
+            what tends to work.
           </p>
-          <button className={styles.primaryButton} onClick={reset}>
-            Try another clip
-          </button>
+          <div className={styles.failureActions}>
+            <Button onClick={reset}>Try another clip</Button>
+            <Button variant="secondary" onClick={() => setGuideAcknowledged(false)}>
+              Setup guide
+            </Button>
+          </div>
         </section>
       )}
 
-      {submitting && <p className={styles.statusText}>Submitting…</p>}
       {error && clip && !detectionFailure && <p className={styles.errorText}>{error}</p>}
     </div>
   )

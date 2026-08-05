@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  activeDateKeys,
   bestSpeedByType,
+  filterByDateRange,
   groupIntoSessions,
   latestVsPreviousSession,
+  latestVsSession,
+  percentileRank,
+  personalRecordCount,
   speedSeries,
   toLocalDateKey,
   type AttemptLike,
@@ -81,5 +86,78 @@ describe('speedSeries', () => {
 
     const spikesOnly = speedSeries(attempts, 'spike')
     expect(spikesOnly.map((p) => p.speedMph)).toEqual([40, 55])
+  })
+})
+
+describe('latestVsSession', () => {
+  const sessions = groupIntoSessions([
+    attempt('2026-07-30T10:00:00', 'spike', 60),
+    attempt('2026-07-20T10:00:00', 'spike', 50),
+    attempt('2026-06-30T10:00:00', 'spike', 40),
+  ])
+
+  // PRD §7.2 wants "vs. any previous session", not only the adjacent one —
+  // that's what answers "am I better than I was a month ago?".
+  it('compares the newest session against an arbitrary earlier one', () => {
+    const comparison = latestVsSession(sessions, '2026-06-30')
+    expect(comparison).toEqual({ latestBestMph: 60, previousBestMph: 40, deltaMph: 20 })
+  })
+
+  it('returns null when the chosen session is the latest one', () => {
+    expect(latestVsSession(sessions, '2026-07-30')).toBeNull()
+  })
+
+  it('returns null for a date with no session', () => {
+    expect(latestVsSession(sessions, '2026-01-01')).toBeNull()
+  })
+})
+
+describe('filterByDateRange', () => {
+  const now = new Date('2026-07-30T12:00:00').getTime()
+  const attempts = [
+    attempt('2026-07-29T10:00:00', 'spike', 60),
+    attempt('2026-07-10T10:00:00', 'spike', 50),
+    attempt('2026-04-10T10:00:00', 'spike', 40),
+  ]
+
+  it('keeps everything for the all-time range', () => {
+    expect(filterByDateRange(attempts, 'all', now)).toHaveLength(3)
+  })
+
+  it('keeps only attempts inside a 7-day window', () => {
+    const recent = filterByDateRange(attempts, '7d', now)
+    expect(recent.map((a) => a.estimated_speed_mph)).toEqual([60])
+  })
+
+  it('keeps a wider window', () => {
+    expect(filterByDateRange(attempts, '30d', now)).toHaveLength(2)
+  })
+})
+
+describe('percentileRank', () => {
+  it('places a value against a population', () => {
+    expect(percentileRank(50, [10, 20, 30, 40, 50])).toBe(100)
+    expect(percentileRank(30, [10, 20, 30, 40, 50])).toBe(60)
+  })
+
+  // "Top 0%" against nobody is not a stat worth printing on a shareable card.
+  it('returns null for an empty population rather than a misleading 100', () => {
+    expect(percentileRank(50, [])).toBeNull()
+  })
+})
+
+describe('personalRecordCount / activeDateKeys', () => {
+  const attempts = [
+    attempt('2026-07-30T10:00:00', 'spike', 60, true),
+    attempt('2026-07-30T11:00:00', 'spike', 55),
+    attempt('2026-07-28T10:00:00', 'serve', 40, true),
+  ]
+
+  it('counts server-flagged records', () => {
+    expect(personalRecordCount(attempts)).toBe(2)
+  })
+
+  it('collapses multiple attempts on one day to a single active day', () => {
+    expect(activeDateKeys(attempts)).toEqual(['2026-07-30', '2026-07-28'])
   })
 })

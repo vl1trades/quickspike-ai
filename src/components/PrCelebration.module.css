@@ -1,0 +1,39 @@
+.burst {
+  position: absolute;
+  inset: 0;
+  /* Purely decorative and sits over the result card, so it must never eat a
+     tap meant for the share button underneath. */
+  pointer-events: none;
+  overflow: visible;
+  z-index: 5;
+}
+
+.particle {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 2px;
+  opacity: 0;
+  animation-name: qs-particle;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  animation-fill-mode: both;
+}
+
+/* Rotate to the particle's angle, travel outward along it, then fall slightly
+   and fade — the small downward drift at the end is what keeps it reading as
+   confetti rather than a symmetrical firework. */
+@keyframes qs-particle {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--angle)) translateX(0) scale(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--angle)) translateX(var(--distance)) translateY(24px) scale(0.4);
+  }
+}

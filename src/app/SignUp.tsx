@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
+import { BrandMark } from '../components/BrandMark'
 import styles from './Auth.module.css'
 
 export function SignUp() {
@@ -34,8 +35,11 @@ export function SignUp() {
   if (checkEmail) {
     return (
       <div className={styles.page}>
+        <BrandMark />
         <h1 className={styles.title}>Check your email</h1>
-        <p className={styles.body}>We sent a confirmation link to {email}. Click it, then sign in.</p>
+        <p className={styles.notice}>
+          We sent a confirmation link to <strong>{email}</strong>. Click it, then sign in.
+        </p>
         <p className={styles.footer}>
           <Link to="/signin">Back to sign in</Link>
         </p>
@@ -45,12 +49,19 @@ export function SignUp() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>Create your account</h1>
-      <p className={styles.subtitle}>Start tracking your speed.</p>
+      <BrandMark />
+
+      <h1 className={styles.title}>Put a number on it</h1>
+      <p className={styles.subtitle}>
+        Record a serve or spike with any phone camera and get an estimated speed in under a minute.
+        No radar gun, no wearables.
+      </p>
+
       <form onSubmit={handleSubmit} className={styles.form}>
         <input
           className={styles.input}
           type="email"
+          autoComplete="email"
           placeholder="Email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -59,6 +70,7 @@ export function SignUp() {
         <input
           className={styles.input}
           type="password"
+          autoComplete="new-password"
           placeholder="Password (min 6 characters)"
           minLength={6}
           value={password}
@@ -67,11 +79,20 @@ export function SignUp() {
         />
         {error && <p className={styles.error}>{error}</p>}
         <button className={styles.submit} type="submit" disabled={submitting}>
-          {submitting ? 'Creating account…' : 'Sign up'}
+          {submitting ? 'Creating account…' : 'Create account'}
         </button>
       </form>
+
       <p className={styles.footer}>
         Already have an account? <Link to="/signin">Sign in</Link>
+      </p>
+
+      {/* The PRD's primary persona is 16 (§4), so the minors/consent posture in
+          docs/plan.md's security section applies from signup onward, not as a
+          V2 concern. */}
+      <p className={styles.legal}>
+        Clips stay private to your account unless you choose to share them. Speeds are
+        training-grade estimates, not certified measurements.
       </p>
     </div>
   )

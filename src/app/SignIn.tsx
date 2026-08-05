@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
+import { BrandMark } from '../components/BrandMark'
 import styles from './Auth.module.css'
 
 export function SignIn() {
@@ -11,7 +12,7 @@ export function SignIn() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  if (user) return <Navigate to="/record" replace />
+  if (user) return <Navigate to="/home" replace />
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -23,17 +24,21 @@ export function SignIn() {
       setError(error)
       return
     }
-    navigate('/record')
+    navigate('/home')
   }
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.title}>QuickSpike</h1>
-      <p className={styles.subtitle}>Sign in to track your speed.</p>
+      <BrandMark />
+
+      <h1 className={styles.title}>Welcome back</h1>
+      <p className={styles.subtitle}>Sign in to pick up your streak where you left it.</p>
+
       <form onSubmit={handleSubmit} className={styles.form}>
         <input
           className={styles.input}
           type="email"
+          autoComplete="email"
           placeholder="Email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -42,6 +47,7 @@ export function SignIn() {
         <input
           className={styles.input}
           type="password"
+          autoComplete="current-password"
           placeholder="Password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -52,6 +58,7 @@ export function SignIn() {
           {submitting ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+
       <p className={styles.footer}>
         No account? <Link to="/signup">Sign up</Link>
       </p>

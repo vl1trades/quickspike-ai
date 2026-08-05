@@ -1,191 +1,405 @@
-.section {
+.page {
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 16px;
+  animation: qs-rise var(--dur-slow) var(--ease) both;
+}
+
+.title {
+  margin: 0 0 2px;
+}
+
+.subtitle {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.guideButton {
+  flex: 0 0 auto;
+  padding: 7px 13px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 650;
+  transition:
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.guideButton:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+/* --- cards ------------------------------------------------------------- */
+
+.card,
+.uploadCard,
+.failureCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  animation: qs-rise var(--dur-slow) var(--ease) both;
+}
+
+.uploadCard {
+  margin-top: 22px;
+}
+
+.failureCard {
+  margin-top: 18px;
+  border-color: rgba(255, 90, 110, 0.3);
+  background: linear-gradient(160deg, var(--critical-soft), var(--surface) 55%);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 16px;
 }
 
 .helperText {
-  color: var(--ink-secondary);
-  font-size: 14px;
-  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-muted);
 }
 
-.warningBox {
-  color: var(--warning);
-  background: rgba(250, 178, 25, 0.1);
-  border: 1px solid rgba(250, 178, 25, 0.25);
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 14px;
-  margin-bottom: 12px;
+.smallHelperText {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.notice {
+  padding: 11px 13px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(255, 176, 32, 0.28);
+  background: rgba(255, 176, 32, 0.1);
+  color: #ffd489;
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 
 .errorText {
+  padding: 11px 13px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(255, 90, 110, 0.32);
+  background: var(--critical-soft);
   color: var(--critical);
-  font-size: 14px;
-  margin-bottom: 8px;
+  font-size: 13px;
+  animation: qs-rise var(--dur) var(--ease) both;
+}
+
+/* --- viewfinder -------------------------------------------------------- */
+
+.viewfinder {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--border-strong);
 }
 
 .video {
   width: 100%;
-  max-width: 480px;
-  aspect-ratio: 16 / 9;
-  background: #000;
-  border-radius: 14px;
-  border: 1px solid var(--border);
+  height: 100%;
+  object-fit: cover;
   display: block;
 }
 
-.controls {
-  margin-top: 12px;
+.viewfinderIdle {
+  position: absolute;
+  inset: 0;
   display: flex;
-  gap: 10px;
-}
-
-.primaryButton {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border: none;
-  border-radius: 10px;
-  padding: 12px 24px;
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 0.1s ease, opacity 0.15s ease;
-}
-
-.primaryButton:hover {
-  opacity: 0.92;
-}
-
-.primaryButton:active {
-  transform: scale(0.98);
-}
-
-.primaryButton:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.secondaryButton {
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 12px 24px;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.topRow {
-  display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  background: var(--page-2);
 }
 
-.radioRow {
+/* Calibration target: shows where to hold the ball. Pulses so it reads as a
+   live instruction rather than a static graphic printed on the preview. */
+.reticle {
+  position: absolute;
+  inset: 0;
   display: flex;
-  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
 }
 
-.radioLabel {
-  display: flex;
+.reticleRing {
+  width: 34%;
+  aspect-ratio: 1;
+  border-radius: var(--r-full);
+  border: 2px dashed rgba(90, 160, 255, 0.85);
+  box-shadow: 0 0 30px rgba(46, 123, 255, 0.35);
+  animation: qs-pulse 2.4s var(--ease-in-out) infinite;
+}
+
+.recBadge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
+  padding: 5px 11px;
+  border-radius: var(--r-full);
+  background: rgba(4, 6, 15, 0.7);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 1px;
 }
 
-.radioLabel input {
-  accent-color: var(--accent);
+.recDot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-full);
+  background: var(--critical);
+  animation: qs-pulse 1.1s var(--ease-in-out) infinite;
 }
 
-.recalibrateButton {
-  background: transparent;
+/* --- attempt type ------------------------------------------------------ */
+
+.typeRow {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.typeButton {
+  padding: 11px 6px;
+  border-radius: var(--r-md);
   border: 1px solid var(--border);
+  background: var(--surface);
   color: var(--ink-secondary);
-  border-radius: 999px;
-  padding: 4px 12px;
-  font-size: 12px;
-  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.25;
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    transform var(--dur-fast) var(--ease-spring);
+}
+
+.typeButton:active {
+  transform: scale(0.96);
+}
+
+.typeActive {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-bright);
 }
 
 .qualityBanner {
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 14px;
-  margin-bottom: 12px;
+  padding: 10px 13px;
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin-bottom: 14px;
+  border: 1px solid transparent;
+  animation: qs-rise var(--dur) var(--ease) both;
 }
 
 .qualityGood {
-  background: rgba(12, 163, 12, 0.12);
+  background: var(--good-soft);
+  border-color: rgba(47, 217, 138, 0.3);
   color: var(--good);
 }
 
 .qualityWeak {
-  background: rgba(250, 178, 25, 0.1);
-  color: var(--warning);
+  background: rgba(255, 176, 32, 0.1);
+  border-color: rgba(255, 176, 32, 0.3);
+  color: #ffd489;
 }
 
-.divider {
-  margin-top: 20px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
+/* --- shutter ----------------------------------------------------------- */
+
+.shutterRow {
+  display: flex;
+  justify-content: center;
+  margin: 20px 0 10px;
 }
+
+.shutter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 74px;
+  height: 74px;
+  border-radius: var(--r-full);
+  border: 3px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.04);
+  transition:
+    transform var(--dur) var(--ease-spring),
+    border-color var(--dur) var(--ease);
+}
+
+.shutter:hover {
+  border-color: var(--ink-muted);
+}
+
+.shutter:active {
+  transform: scale(0.92);
+}
+
+.shutterInner {
+  width: 58px;
+  height: 58px;
+  border-radius: var(--r-full);
+  background: linear-gradient(160deg, #fff, #d7e2ff);
+  box-shadow: 0 0 22px rgba(255, 255, 255, 0.28);
+  transition: transform var(--dur) var(--ease-spring);
+}
+
+.shutterRecording {
+  border-color: var(--critical);
+  animation: qs-pulse 1.6s var(--ease-in-out) infinite;
+}
+
+/* Morphing the round inner disc into a rounded square is the standard
+   record/stop affordance — it reads instantly without a text label. */
+.shutterStop {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--critical);
+  box-shadow: 0 0 24px rgba(255, 90, 110, 0.6);
+}
+
+.recalibrate {
+  align-self: center;
+  padding: 6px 12px;
+  border: none;
+  background: none;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color var(--dur) var(--ease);
+}
+
+.recalibrate:hover {
+  color: var(--ink-secondary);
+}
+
+/* --- upload ------------------------------------------------------------ */
 
 .selectLabel {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.selectCaption {
+  font-size: 13px;
+  font-weight: 650;
   color: var(--ink-secondary);
 }
 
 .select {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  padding: 7px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-3);
   color: var(--ink);
-  padding: 8px 10px;
-  font-size: 14px;
-  margin-left: 8px;
-}
-
-.smallHelperText {
-  color: var(--ink-muted);
-  font-size: 12px;
-  margin: 0 0 10px;
-}
-
-.fileInput {
-  color: var(--ink-secondary);
   font-size: 13px;
+  font-weight: 600;
 }
 
-.statusText {
-  color: var(--ink-secondary);
-  font-size: 14px;
-  margin: 8px 0;
+/* Visually hidden but still focusable and still the accessible control — the
+   styled <label> below is what the user actually sees and clicks. */
+.fileInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
+
+.fileLabel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 13px 20px;
+  border-radius: var(--r-md);
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition:
+    border-color var(--dur) var(--ease),
+    background var(--dur) var(--ease);
+}
+
+.fileLabel:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.fileInput:focus-visible + .fileLabel {
+  outline: 2px solid var(--accent-bright);
+  outline-offset: 2px;
+}
+
+/* --- misc -------------------------------------------------------------- */
 
 .timingNote {
-  font-size: 13px;
-  color: var(--ink-secondary);
-  background: var(--surface);
+  margin-top: 14px;
+  padding: 10px 13px;
+  border-radius: var(--r-md);
   border: 1px solid var(--border);
-  padding: 10px 12px;
-  border-radius: 10px;
-  margin: 8px 0;
+  background: var(--surface-2);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.failureCard {
-  padding: 14px;
-  border-radius: 14px;
-  border: 1px solid rgba(250, 178, 25, 0.35);
-  background: rgba(250, 178, 25, 0.08);
-  margin-top: 16px;
-}
-
-.failureTitle {
-  margin-top: 0;
+.failureActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }

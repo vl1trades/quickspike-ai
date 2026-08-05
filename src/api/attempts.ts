@@ -1,8 +1,12 @@
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabaseClient'
+import type { AttemptType, ConfidenceLevel } from '../lib/attemptTypes'
 
-export type AttemptType = 'serve' | 'spike' | 'hit'
-export type ConfidenceLevel = 'high' | 'low'
+// Re-exported so the many existing `import type { AttemptType } from
+// '../api/attempts'` call sites keep working; the definitions themselves live
+// in lib/attemptTypes so pure modules can use them without this file's
+// Supabase import.
+export type { AttemptType, ConfidenceLevel }
 
 export interface Attempt {
   id: string

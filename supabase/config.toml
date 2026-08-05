@@ -12,3 +12,18 @@ enable_confirmations = true
 
 [storage]
 enabled = true
+
+# get-challenge serves the public challenge landing page, which by design opens
+# for someone with no account. The supabase-js client still attaches the anon
+# key, so the platform JWT gate is satisfied either way — this is spelled out
+# so the function isn't later "fixed" to require a user session, which would
+# break the invite half of the growth loop. The response is a fixed allow-list
+# of public-safe fields; see the function's own header.
+[functions.get-challenge]
+verify_jwt = true
+
+# Server-to-server only: called by submit-attempt, never from a browser. It
+# gates on a shared secret of its own (LEADERBOARD_RECOMPUTE_SECRET) because
+# the platform JWT gate accepts the anon key, which ships in the client bundle.
+[functions.compute-leaderboard]
+verify_jwt = false

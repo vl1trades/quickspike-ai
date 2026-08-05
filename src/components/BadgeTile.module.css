@@ -1,0 +1,73 @@
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 14px 8px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  animation: qs-pop var(--dur-slow) var(--ease-spring) both;
+  transition:
+    transform var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.tile:hover {
+  transform: translateY(-3px);
+}
+
+.glyph {
+  font-size: 22px;
+  line-height: 1;
+  filter: saturate(1.2);
+}
+
+.name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.meta {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+/* Locked tiles keep their shape and label but drop all colour, so the grid
+   reads as a set of goals rather than as broken tiles. */
+.locked {
+  opacity: 0.4;
+}
+
+.locked .glyph {
+  filter: grayscale(1);
+}
+
+/* Tier colour lives on the border + a soft inner wash rather than a flat fill,
+   so four tiers stay distinguishable without the grid turning into confetti. */
+.tier_bronze {
+  border-color: rgba(205, 127, 50, 0.4);
+  background: linear-gradient(160deg, rgba(205, 127, 50, 0.12), transparent 60%), var(--surface);
+}
+
+.tier_silver {
+  border-color: rgba(190, 205, 230, 0.4);
+  background: linear-gradient(160deg, rgba(190, 205, 230, 0.12), transparent 60%), var(--surface);
+}
+
+.tier_gold {
+  border-color: rgba(255, 194, 75, 0.45);
+  background: linear-gradient(160deg, var(--gold-soft), transparent 60%), var(--surface);
+}
+
+.tier_elite {
+  border-color: rgba(255, 90, 54, 0.5);
+  background: linear-gradient(160deg, var(--hot-soft), transparent 60%), var(--surface);
+  box-shadow: 0 0 24px rgba(255, 90, 54, 0.18);
+}

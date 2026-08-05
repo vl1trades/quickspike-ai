@@ -52,7 +52,9 @@ Deno.serve(async (req) => {
         // is never ranked directly against adult-elite numbers.
         const { data: attempts } = await supabaseAdmin
           .from('attempts')
-          .select('id, user_id, estimated_speed_mph, profiles!inner(gender, age_bracket)')
+          .select(
+            'id, user_id, estimated_speed_mph, profiles!inner(gender, age_bracket, school, club, city)',
+          )
           .eq('attempt_type', attemptType)
           .eq('verification_status', 'unverified') // 'flagged' attempts are excluded until reviewed
           .eq('profiles.gender', gender)
@@ -70,7 +72,7 @@ Deno.serve(async (req) => {
           (a, b) => b.estimated_speed_mph - a.estimated_speed_mph,
         )
 
-        // No transaction/lock around this delete+insert pair: two
+        // No transaction/lock around these delete+insert pairs: two
         // near-simultaneous recomputes for the same bracket (e.g. two
         // submissions landing close together) could interleave into a
         // brief empty read or duplicate rank rows. Accepted at beta
@@ -98,13 +100,66 @@ Deno.serve(async (req) => {
           await supabaseAdmin.from('leaderboard_entries').insert(rows)
           totalWritten += rows.length
         }
+
+        // --- school / club / city (PRD §7.3 "Should Have" scopes) ---
+        //
+        // Each keys on a shared profile value, so one materialized row set
+        // serves everyone in that school/club/city. The 'friends' scope is
+        // deliberately NOT computed here: it's per-viewer, so materializing
+        // it would mean one row set per user, rewritten on every submission.
+        // It's derived at read time instead (see src/api/leaderboard.ts).
+        for (const scope of ['school', 'club', 'city'] as const) {
+          // Group the already-ranked attempts by their owner's value for this
+          // field, so each distinct key gets its own contiguous ranking.
+          const byKey = new Map<string, typeof ranked>()
+          for (const attempt of ranked) {
+            const key = embeddedProfile(attempt.profiles)?.[scope]
+            if (!key) continue // no value set → not on this board at all
+            const bucket = byKey.get(key)
+            if (bucket) bucket.push(attempt)
+            else byKey.set(key, [attempt])
+          }
+
+          await supabaseAdmin
+            .from('leaderboard_entries')
+            .delete()
+            .eq('attempt_type', attemptType)
+            .eq('gender', gender)
+            .eq('age_bracket', ageBracket)
+            .eq('scope', scope)
+
+          const scopedRows = [...byKey.entries()].flatMap(([scopeKey, group]) =>
+            group.map((attempt, index) => ({
+              attempt_id: attempt.id,
+              user_id: attempt.user_id,
+              attempt_type: attemptType,
+              gender,
+              age_bracket: ageBracket,
+              scope,
+              scope_key: scopeKey,
+              rank: index + 1,
+            })),
+          )
+
+          if (scopedRows.length > 0) {
+            await supabaseAdmin.from('leaderboard_entries').insert(scopedRows)
+            totalWritten += scopedRows.length
+          }
+        }
       }
     }
   }
 
-  // Friends/school/club/city scopes follow the same per-bracket ranking
-  // pattern, filtered to the relevant roster/friend-graph membership —
-  // left out of this stub to keep the first pass readable.
-
   return Response.json({ entriesWritten: totalWritten })
 })
+
+// PostgREST returns a many-to-one embed as an object, but supabase-js's type
+// inference (and some versions/relationship shapes) present it as a
+// single-element array. Normalizing here means a shape change can't silently
+// drop everyone off the school/club/city boards — the failure would be
+// invisible, since "no key" and "not on this board" look identical.
+// deno-lint-ignore no-explicit-any
+function embeddedProfile(value: any): Record<string, string | null> | null {
+  if (!value) return null
+  return Array.isArray(value) ? (value[0] ?? null) : value
+}

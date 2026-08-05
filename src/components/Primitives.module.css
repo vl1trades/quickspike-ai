@@ -1,0 +1,316 @@
+/* --- loading ----------------------------------------------------------- */
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--surface) 0%,
+    var(--surface-2) 40%,
+    var(--surface-3) 50%,
+    var(--surface-2) 60%,
+    var(--surface) 100%
+  );
+  background-size: 220% 100%;
+  animation: qs-shimmer 1.5s linear infinite;
+  border: 1px solid var(--border);
+}
+
+/* --- structure --------------------------------------------------------- */
+
+.sectionHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 26px 0 12px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.sectionAction {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--accent-bright);
+  text-decoration: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.sectionAction:hover {
+  opacity: 0.75;
+  text-decoration: none;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-card);
+  padding: 16px;
+  /* Animating transform+opacity only (never width/height/top) keeps these off
+     the layout path, which is what stops long lists from stuttering. */
+  transition:
+    transform var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.cardInteractive {
+  cursor: pointer;
+}
+
+.cardInteractive:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-lift);
+}
+
+.cardInteractive:active {
+  transform: translateY(0) scale(0.99);
+  transition-duration: var(--dur-fast);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 36px 20px;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-lg);
+  animation: qs-rise var(--dur-slow) var(--ease) both;
+}
+
+.emptyGlyph {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-full);
+  background: radial-gradient(circle at 30% 30%, var(--accent-soft), transparent 70%);
+  border: 1px solid var(--border-strong);
+  margin-bottom: 4px;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 15px;
+}
+
+.emptyBody {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  max-width: 34ch;
+}
+
+/* --- chips ------------------------------------------------------------- */
+
+.chipRow {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 6px;
+  /* Horizontal chip rows are the one place this app scrolls sideways; hiding
+     the bar keeps it looking native without disabling the scroll itself. */
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.chipRow::-webkit-scrollbar {
+  display: none;
+}
+
+.chip {
+  flex: 0 0 auto;
+  padding: 8px 15px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    transform var(--dur-fast) var(--ease-spring);
+}
+
+.chip:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+.chip:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.chip:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.chipActive {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 4px 16px rgba(46, 123, 255, 0.35);
+}
+
+.chipActive:hover {
+  color: var(--accent-ink);
+}
+
+/* --- labels ------------------------------------------------------------ */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--r-full);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  text-transform: uppercase;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.tone_neutral {
+  background: var(--surface-2);
+  color: var(--ink-secondary);
+  border-color: var(--border);
+}
+
+.tone_accent {
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+  border-color: rgba(46, 123, 255, 0.3);
+}
+
+.tone_hot {
+  background: var(--hot-soft);
+  color: var(--hot);
+  border-color: rgba(255, 90, 54, 0.3);
+}
+
+.tone_gold {
+  background: var(--gold-soft);
+  color: var(--gold);
+  border-color: rgba(255, 194, 75, 0.3);
+}
+
+.tone_good {
+  background: var(--good-soft);
+  color: var(--good);
+  border-color: rgba(47, 217, 138, 0.3);
+}
+
+.tone_critical {
+  background: var(--critical-soft);
+  color: var(--critical);
+  border-color: rgba(255, 90, 110, 0.3);
+}
+
+/* --- buttons ----------------------------------------------------------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 13px 20px;
+  border-radius: var(--r-md);
+  border: 1px solid transparent;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: 0.1px;
+  transition:
+    transform var(--dur-fast) var(--ease-spring),
+    background var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.full {
+  width: 100%;
+}
+
+.primary {
+  background: linear-gradient(180deg, var(--accent-bright), var(--accent));
+  color: var(--accent-ink);
+  box-shadow: 0 6px 20px rgba(46, 123, 255, 0.35);
+}
+
+.primary:hover:not(:disabled) {
+  box-shadow: 0 8px 28px rgba(46, 123, 255, 0.5);
+}
+
+.secondary {
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.ghost {
+  background: transparent;
+  color: var(--ink-secondary);
+}
+
+.ghost:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.danger {
+  background: var(--critical-soft);
+  color: var(--critical);
+  border-color: rgba(255, 90, 110, 0.35);
+}
+
+.danger:hover:not(:disabled) {
+  background: rgba(255, 90, 110, 0.2);
+}
+
+/* --- progress ---------------------------------------------------------- */
+
+.progressTrack {
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: var(--r-full);
+  background: linear-gradient(90deg, var(--accent), var(--accent-bright));
+  /* Slow, eased width transition so the bar visibly fills when a value first
+     arrives instead of snapping to its final length. */
+  transition: width var(--dur-slow) var(--ease);
+}
+
+.progressGold {
+  background: linear-gradient(90deg, var(--hot), var(--gold));
+}

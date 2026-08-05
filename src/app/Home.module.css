@@ -1,0 +1,264 @@
+.page {
+  display: flex;
+  flex-direction: column;
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.greeting {
+  margin-bottom: 16px;
+  animation: qs-rise var(--dur-slow) var(--ease) both;
+}
+
+.hello {
+  margin: 0 0 3px;
+  font-size: 25px;
+}
+
+.name {
+  color: var(--accent-bright);
+}
+
+.sub {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+}
+
+/* --- hero -------------------------------------------------------------- */
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  margin-top: 14px;
+  padding: 20px;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(165deg, var(--surface-2), var(--surface));
+  box-shadow: var(--shadow-lift);
+  animation: qs-rise var(--dur-slow) var(--ease) both;
+  animation-delay: 60ms;
+}
+
+/* Off-centre light source, matching the reference's top-corner glow. Sits
+   behind the content and never intercepts a tap. */
+.heroGlow {
+  position: absolute;
+  top: -70%;
+  right: -30%;
+  width: 320px;
+  height: 320px;
+  border-radius: var(--r-full);
+  background: radial-gradient(circle, rgba(46, 123, 255, 0.35), transparent 62%);
+  pointer-events: none;
+  filter: blur(6px);
+}
+
+.heroHead {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.heroLabel {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.heroValue {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.heroNumber {
+  font-size: 66px;
+  font-weight: 800;
+  letter-spacing: -3px;
+  line-height: 1;
+  color: var(--ink);
+  /* The faint blue bloom is what stops a very large white number from looking
+     pasted onto the card. */
+  text-shadow: 0 0 40px rgba(90, 160, 255, 0.35);
+}
+
+.heroUnit {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--ink-muted);
+}
+
+.heroEmpty {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.heroDash {
+  font-size: 56px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink-muted);
+  opacity: 0.5;
+}
+
+.heroEmptyText {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+}
+
+.pro {
+  position: relative;
+  margin-bottom: 16px;
+}
+
+.proBar {
+  margin-bottom: 7px;
+}
+
+.proLabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+/* --- stat tiles -------------------------------------------------------- */
+
+.dual {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 14px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  animation: qs-rise var(--dur-slow) var(--ease) both;
+  animation-delay: 120ms;
+}
+
+.tileLabel {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.tileValue {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.tileUnit {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-muted);
+}
+
+.tileBadgeName {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.tileMeta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+/* --- feed -------------------------------------------------------------- */
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.badgeRow {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+/* --- rank CTA ---------------------------------------------------------- */
+
+.rankCta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 26px;
+  padding: 16px 18px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(100deg, var(--accent-soft), var(--surface) 65%);
+  text-decoration: none;
+  color: inherit;
+  transition:
+    transform var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.rankCta:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  text-decoration: none;
+}
+
+.rankCta:active {
+  transform: scale(0.99);
+}
+
+.rankTitle {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.rankSub {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.rankArrow {
+  font-size: 18px;
+  color: var(--accent-bright);
+  transition: transform var(--dur) var(--ease);
+}
+
+.rankCta:hover .rankArrow {
+  transform: translateX(4px);
+}

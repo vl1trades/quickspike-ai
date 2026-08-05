@@ -1,78 +1,357 @@
 .page {
-  text-align: center;
+  display: flex;
+  flex-direction: column;
 }
 
-.prBanner {
-  color: var(--accent);
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* --- hero reveal ------------------------------------------------------- */
+
+.hero {
+  position: relative;
+  /* Visible, not hidden: the PR confetti bursts past the card edges. */
+  overflow: visible;
+  padding: 26px 20px 22px;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(170deg, var(--surface-2), var(--surface));
+  box-shadow: var(--shadow-lift);
+  text-align: center;
+  animation: qs-reveal var(--dur-reveal) var(--ease-spring) both;
+}
+
+/* The card scales up slightly as it lands — together with the number counting
+   up inside it, that's what makes the reveal feel earned rather than just
+   rendered (PRD §12: "make the reveal feel good"). */
+@keyframes qs-reveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(16px);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.heroPr {
+  border-color: rgba(255, 90, 54, 0.45);
+  box-shadow: var(--glow-hot);
+}
+
+.heroGlow {
+  position: absolute;
+  top: -50%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 340px;
+  height: 340px;
+  border-radius: var(--r-full);
+  background: radial-gradient(circle, rgba(46, 123, 255, 0.3), transparent 62%);
+  pointer-events: none;
+}
+
+.heroPr .heroGlow {
+  background: radial-gradient(circle, rgba(255, 90, 54, 0.3), transparent 62%);
+}
+
+.heroTop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.heroValue,
+.rangeValue {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
   margin-bottom: 12px;
 }
 
-.card {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 16px;
+.heroNumber {
+  font-size: 82px;
+  font-weight: 800;
+  letter-spacing: -4px;
+  line-height: 1;
+  color: var(--ink);
+  text-shadow: 0 0 50px rgba(90, 160, 255, 0.4);
+}
+
+.heroPr .heroNumber {
+  text-shadow: 0 0 50px rgba(255, 90, 54, 0.45);
+}
+
+/* A range needs two numbers on one line, so each is smaller than the single
+   headline figure — the pair still has to fit a 320px-wide phone. */
+.rangeNumber {
+  font-size: 46px;
+  font-weight: 800;
+  letter-spacing: -2px;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.rangeDash {
+  font-size: 34px;
+  font-weight: 300;
+  color: var(--ink-muted);
+  line-height: 1;
+}
+
+.heroUnit {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--ink-muted);
 }
 
 .confidence {
-  margin-bottom: 20px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
 }
 
-.confidenceWarning {
+.confidenceGood {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--good);
+}
+
+.confidenceLow {
+  font-size: 12.5px;
+  font-weight: 700;
   color: var(--warning);
 }
 
-.shareButton {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border: none;
-  border-radius: 10px;
-  padding: 12px 28px;
-  font-size: 15px;
+.confidenceDetail {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  max-width: 40ch;
+}
+
+.disclaimer {
+  position: relative;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  letter-spacing: 0.2px;
+  color: var(--ink-muted);
+  opacity: 0.85;
+}
+
+/* --- pro comparison ---------------------------------------------------- */
+
+.proCard {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  animation: qs-rise var(--dur-slow) var(--ease) both;
+  animation-delay: 180ms;
+}
+
+.proHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.proLabel {
+  font-size: 11.5px;
   font-weight: 700;
-  cursor: pointer;
-  transition: transform 0.1s ease, opacity 0.15s ease;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--ink-muted);
 }
 
-.shareButton:hover {
-  opacity: 0.92;
+.proPercent,
+.proPercentHot {
+  font-size: 22px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
-.shareButton:active {
-  transform: scale(0.98);
+.proPercent {
+  color: var(--accent-bright);
 }
 
-.shareButton:disabled {
-  opacity: 0.6;
-  cursor: default;
+.proPercentHot {
+  color: var(--gold);
+}
+
+.proText {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.percentile {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-secondary);
+}
+
+/* --- actions ----------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  gap: 9px;
+  margin-top: 18px;
+  animation: qs-rise var(--dur-slow) var(--ease) both;
+  animation-delay: 240ms;
 }
 
 .shareNote {
-  margin-top: 8px;
-  font-size: 13px;
-}
-
-.diagnostics {
-  margin-top: 20px;
-  padding: 12px 14px;
-  background: var(--surface);
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--ink-secondary);
-  text-align: left;
+  animation: qs-rise var(--dur) var(--ease) both;
 }
 
-.diagnosticsTitle {
-  color: var(--ink);
-  font-weight: 700;
-  margin-bottom: 4px;
-  display: block;
+.clipWrap {
+  margin-top: 14px;
+  animation: qs-rise var(--dur) var(--ease) both;
 }
+
+.errorText {
+  color: var(--critical);
+  font-size: 13.5px;
+  margin-bottom: 12px;
+}
+
+/* --- collapsibles ------------------------------------------------------ */
+
+.cardPreview,
+.diagnostics {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.cardPreviewSummary,
+.diagnosticsSummary {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  list-style: none;
+}
+
+.cardPreviewSummary::-webkit-details-marker,
+.diagnosticsSummary::-webkit-details-marker {
+  display: none;
+}
+
+.cardPreviewSummary::before,
+.diagnosticsSummary::before {
+  content: '▸ ';
+  display: inline-block;
+  transition: transform var(--dur) var(--ease);
+}
+
+details[open] > .cardPreviewSummary::before,
+details[open] > .diagnosticsSummary::before {
+  transform: rotate(90deg);
+}
+
+.cardPreview[open] > .cardPreviewSummary {
+  margin-bottom: 12px;
+}
+
+.diagnosticsBody {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-muted);
+}
+
+/* --- links ------------------------------------------------------------- */
 
 .links {
-  margin-top: 24px;
   display: flex;
-  gap: 20px;
   justify-content: center;
-  font-size: 14px;
+  gap: 20px;
+  margin-top: 22px;
+}
+
+.link {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--accent-bright);
+}
+
+/* --- share sheet ------------------------------------------------------- */
+
+.shareOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.shareOption {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 14px;
+  text-align: left;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  transition:
+    border-color var(--dur) var(--ease),
+    background var(--dur) var(--ease),
+    transform var(--dur-fast) var(--ease-spring);
+}
+
+.shareOption:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.shareOption:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.shareOption:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.shareOptionTitle {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.shareOptionBody {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-muted);
 }
