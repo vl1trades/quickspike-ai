@@ -2,7 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # This repo's default branch is `master`. It was previously `main` only,
+    # which meant CI silently never ran on a push — no failures, no red X, just
+    # nothing. Both are listed so a future rename can't quietly disable it again.
+    branches: [master, main]
   pull_request:
 
 jobs:
@@ -15,12 +18,20 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # vite 8 and oxlint both require ^20.19.0 || >=22.12.0, so a bare
+          # `20` here is only safe as long as setup-node resolves to a late
+          # enough 20.x. 22 clears every dependency's engine range outright and
+          # is closer to what the project is developed on.
+          node-version: 22
           cache: npm
 
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      # The suite covers the speed math and the pure helpers behind badges,
+      # streaks, confidence ranges and progress stats — the parts most likely
+      # to break silently, since a wrong number still renders fine.
+      - run: npm run test
 
       - name: Scan for committed secrets
         uses: gitleaks/gitleaks-action@v2
