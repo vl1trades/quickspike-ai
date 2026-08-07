@@ -292,6 +292,14 @@ details[open] > .diagnosticsSummary::before {
   color: var(--ink-muted);
 }
 
+/* Separates the detection numbers from the estimator comparison — they answer
+   different questions and get read at different times. */
+.diagnosticsRule {
+  height: 1px;
+  background: var(--border);
+  margin: 6px 0 2px;
+}
+
 /* --- links ------------------------------------------------------------- */
 
 .links {

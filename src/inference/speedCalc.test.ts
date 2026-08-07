@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   REGULATION_VOLLEYBALL_DIAMETER_METERS,
+  depthDiagnostics,
   estimateFocalLengthPixels,
   estimateSpeed,
   estimateSpeedFromTrack,
@@ -282,5 +283,64 @@ describe('estimateSpeedFromTrack3D', () => {
       boxWidthPixels: 50,
     }
     expect(() => estimateSpeedFromTrack3D([badSighting, okSighting], calibration)).toThrow()
+  })
+})
+
+describe('depthDiagnostics', () => {
+  // Reproduces the real drop-test geometry: camera side-on, ball falling
+  // across the frame at a constant 3m distance. True depth velocity is zero,
+  // so a clean track must report a depth share near zero — if this ever
+  // regresses, the estimator has started inventing depth motion again.
+  function sideOnDrop(widthJitter: number[] = []): BallSightingWithSize[] {
+    // 3m away: 0.21m ball * 900px focal / 3m = 63px wide.
+    const baseWidth = 63
+    return Array.from({ length: 10 }, (_, i) => ({
+      timestampSeconds: i / 60,
+      pixelX: 640, // horizontally centred, so x contributes nothing
+      pixelY: 200 + i * 20, // falling down the frame
+      boxWidthPixels: baseWidth + (widthJitter[i] ?? 0),
+    }))
+  }
+
+  const calibration: CameraCalibration = {
+    focalLengthPx: 900,
+    principalPointX: 640,
+    principalPointY: 360,
+  }
+
+  it('returns null without enough sightings to fit', () => {
+    expect(depthDiagnostics([], calibration)).toBeNull()
+    expect(depthDiagnostics(sideOnDrop().slice(0, 1), calibration)).toBeNull()
+  })
+
+  it('reports ~zero depth motion for a clean constant-distance track', () => {
+    const result = depthDiagnostics(sideOnDrop(), calibration)
+    expect(result).not.toBeNull()
+    expect(result!.depthVelocityShare).toBeCloseTo(0, 6)
+    expect(result!.relativeDepthSpread).toBeCloseTo(0, 6)
+    expect(result!.medianDepthMeters).toBeCloseTo(3, 2)
+  })
+
+  // The failure mode the drop test exposed: the ball never moved toward the
+  // camera, but box-width jitter makes the estimator think it did. A drifting
+  // width is the worst case, because the median filter can't remove a trend.
+  it('surfaces spurious depth motion when box width drifts', () => {
+    const drift = Array.from({ length: 10 }, (_, i) => i * 1.5)
+    const result = depthDiagnostics(sideOnDrop(drift), calibration)
+    expect(result!.depthVelocityShare).toBeGreaterThan(0.1)
+    expect(result!.relativeDepthSpread).toBeGreaterThan(0.1)
+  })
+
+  it('reports genuine depth motion when the ball really approaches', () => {
+    // Width growing from 40px to 80px is the ball halving its distance.
+    const approaching: BallSightingWithSize[] = Array.from({ length: 10 }, (_, i) => ({
+      timestampSeconds: i / 60,
+      pixelX: 640,
+      pixelY: 360,
+      boxWidthPixels: 40 + i * 4.4,
+    }))
+    const result = depthDiagnostics(approaching, calibration)
+    // Dead-centre in frame and moving only in depth: essentially all of it.
+    expect(result!.depthVelocityShare).toBeGreaterThan(0.9)
   })
 })

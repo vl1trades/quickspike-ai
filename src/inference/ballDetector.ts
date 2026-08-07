@@ -22,6 +22,7 @@ import {
 import { slowMotionTimeScale } from './timeScale'
 import {
   REGULATION_VOLLEYBALL_DIAMETER_METERS,
+  depthDiagnostics,
   estimateFocalLengthPixels,
   estimateSpeedFromTrack,
   estimateSpeedFromTrack3D,
@@ -29,6 +30,7 @@ import {
   type BallSightingWithSize,
   type CalibrationReference,
   type CameraCalibration,
+  type DepthDiagnostics,
   type SpeedEstimate,
 } from './speedCalc'
 
@@ -332,9 +334,37 @@ export async function detectBallTrack(
   return { track: { sightingsWithSize: detections, fallbackCalibration2D }, diagnostics }
 }
 
+export type EstimatorMethod = '2d' | '3d'
+
+/**
+ * Both estimators run against the same track, for diagnosis.
+ *
+ * `primary` is the only value that is ever submitted or displayed as the
+ * user's speed — the selection rule is unchanged. `alternate` is the other
+ * estimator on the identical sighting list, computed purely so the two can be
+ * compared on real footage.
+ *
+ * Motivation, in short: drop-test data (docs/HANDOFF.md) showed the live 3D
+ * path is roughly unbiased but wildly imprecise — a 2.8x spread across five
+ * near-identical side-on drops. A side-on shot has almost no true depth
+ * motion, so if 2D comes back tight on the same clips where 3D scatters, the
+ * depth channel is the noise source. That's a measurement, not a guess, and it
+ * decides whether the fix belongs in the depth projection or upstream in
+ * detection/timing.
+ */
+export interface EstimatorComparison {
+  primaryMethod: EstimatorMethod
+  alternate: SpeedEstimate | null
+  alternateMethod: EstimatorMethod | null
+  /** Null when no calibration was available, so no 3D estimate ran. */
+  depth: DepthDiagnostics | null
+}
+
 export interface EstimateFromClipResult {
   estimate: SpeedEstimate | null
   diagnostics: DetectionDiagnostics
+  /** Absent when detection failed outright (no track to compare on). */
+  comparison?: EstimatorComparison
 }
 
 // With a `calibration` (live recording, post focal-length calibration):
@@ -342,6 +372,9 @@ export interface EstimateFromClipResult {
 // motion toward/away from the camera. Without one (uploaded files, where
 // there's no live camera to calibrate against): falls back to the original
 // 2D pixel-displacement math, calibrated from the ball's own box width.
+//
+// Both are now computed whenever the inputs for both exist; which one is
+// *returned as the estimate* is unchanged. See EstimatorComparison.
 export async function estimateSpeedFromClip(
   clip: LoadedClip,
   options: ClipAnalysisOptions,
@@ -350,20 +383,34 @@ export async function estimateSpeedFromClip(
   const { track, diagnostics } = await detectBallTrack(clip, options)
   if (!track) return { estimate: null, diagnostics }
 
-  if (calibration) {
-    return {
-      estimate: estimateSpeedFromTrack3D(track.sightingsWithSize, calibration),
-      diagnostics,
-    }
-  }
-
   const sightings: BallSighting[] = track.sightingsWithSize.map(({ timestampSeconds, pixelX, pixelY }) => ({
     timestampSeconds,
     pixelX,
     pixelY,
   }))
+
+  // The 2D estimate is always computable: its scale reference comes from the
+  // ball's own box width, which detection already produced.
+  const estimate2D = estimateSpeedFromTrack(sightings, track.fallbackCalibration2D)
+
+  if (calibration) {
+    return {
+      estimate: estimateSpeedFromTrack3D(track.sightingsWithSize, calibration),
+      diagnostics,
+      comparison: {
+        primaryMethod: '3d',
+        alternate: estimate2D,
+        alternateMethod: '2d',
+        depth: depthDiagnostics(track.sightingsWithSize, calibration),
+      },
+    }
+  }
+
   return {
-    estimate: estimateSpeedFromTrack(sightings, track.fallbackCalibration2D),
+    estimate: estimate2D,
     diagnostics,
+    // No calibration means no focal length, so there is no 3D estimate to
+    // compare against — an uploaded clip genuinely only has one path.
+    comparison: { primaryMethod: '2d', alternate: null, alternateMethod: null, depth: null },
   }
 }

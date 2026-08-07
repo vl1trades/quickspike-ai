@@ -179,7 +179,14 @@ export function Record() {
     // with an implausible (e.g. near-zero) speed is just as undebuggable
     // without them, and there's no UI for it since the screen navigates away
     // on submit. Console is the only place to see this once it's shipped.
-    console.log('[QuickSpike] detection diagnostics', result.diagnostics, 'estimate', result.estimate)
+    console.log(
+      '[QuickSpike] detection diagnostics',
+      result.diagnostics,
+      'estimate',
+      result.estimate,
+      'comparison',
+      result.comparison,
+    )
 
     if (!result.estimate) {
       setDetectionFailure(result.diagnostics)
@@ -211,6 +218,7 @@ export function Record() {
         state: {
           diagnostics: result.diagnostics,
           peakWindowStats: result.estimate.peakWindowStats,
+          comparison: result.comparison,
           fresh: true,
         },
       })

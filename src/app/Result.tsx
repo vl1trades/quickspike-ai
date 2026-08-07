@@ -17,7 +17,7 @@ import { PrCelebration } from '../components/PrCelebration'
 import { CountUp } from '../components/CountUp'
 import { Sheet } from '../components/Sheet'
 import { Button, Card, Pill, ProgressBar, Skeleton } from '../components/Primitives'
-import type { DetectionDiagnostics } from '../inference/ballDetector'
+import type { DetectionDiagnostics, EstimatorComparison } from '../inference/ballDetector'
 import type { PeakWindowStats } from '../inference/speedCalc'
 import styles from './Result.module.css'
 
@@ -32,10 +32,16 @@ export function Result() {
   // list, a shared link), which is fine — it's a debug aid for the M0 open
   // question in docs/HANDOFF.md, not a permanent feature.
   const locationState = useLocation().state as
-    | { diagnostics?: DetectionDiagnostics; peakWindowStats?: PeakWindowStats; fresh?: boolean }
+    | {
+        diagnostics?: DetectionDiagnostics
+        peakWindowStats?: PeakWindowStats
+        comparison?: EstimatorComparison
+        fresh?: boolean
+      }
     | null
   const diagnostics = locationState?.diagnostics
   const peakWindowStats = locationState?.peakWindowStats
+  const comparison = locationState?.comparison
   // The celebration only fires on a fresh submit. Re-opening an old PR from
   // the history list shouldn't throw confetti every time.
   const isFreshSubmit = locationState?.fresh === true
@@ -299,6 +305,44 @@ export function Result() {
                 {Math.round(peakWindowStats.medianMetersPerSecond * 3.6)})
               </div>
             )}
+
+            {/* 2D vs 3D on the identical track. The submitted speed is the
+                one marked "used"; the other is here only so the two can be
+                compared on real footage — see EstimatorComparison. */}
+            {comparison && (
+              <>
+                <div className={styles.diagnosticsRule} />
+                <div>
+                  {comparison.primaryMethod.toUpperCase()} (used):{' '}
+                  {Math.round(attempt.estimated_speed_mph * 1.609)} km/h
+                </div>
+                {comparison.alternate && comparison.alternateMethod && (
+                  <div>
+                    {comparison.alternateMethod.toUpperCase()} (not used):{' '}
+                    {Math.round(comparison.alternate.speedMph * 1.609)} km/h
+                    {' — '}
+                    {formatDelta(comparison.alternate.speedMph, attempt.estimated_speed_mph)}
+                  </div>
+                )}
+                {comparison.depth && (
+                  <>
+                    <div>
+                      Depth: {comparison.depth.minDepthMeters.toFixed(2)}–
+                      {comparison.depth.maxDepthMeters.toFixed(2)}m (median{' '}
+                      {comparison.depth.medianDepthMeters.toFixed(2)}m), spread{' '}
+                      {Math.round(comparison.depth.relativeDepthSpread * 100)}%
+                    </div>
+                    {/* The number that settles it. Filmed side-on, true depth
+                        motion is ~0, so anything large here is noise being
+                        folded into the reported speed. */}
+                    <div>
+                      Depth share of velocity:{' '}
+                      {Math.round(comparison.depth.depthVelocityShare * 100)}%
+                    </div>
+                  </>
+                )}
+              </>
+            )}
           </div>
         </details>
       )}
@@ -346,6 +390,15 @@ export function Result() {
       </Sheet>
     </div>
   )
+}
+
+// Signed percentage difference of the unused estimator against the used one,
+// so a run of tests can be scanned for "does 2D read consistently lower/higher"
+// without doing the arithmetic by hand on a gym floor.
+function formatDelta(alternateMph: number, primaryMph: number): string {
+  if (primaryMph === 0) return 'n/a'
+  const percent = Math.round(((alternateMph - primaryMph) / primaryMph) * 100)
+  return `${percent >= 0 ? '+' : ''}${percent}% vs used`
 }
 
 function ShareGlyph() {

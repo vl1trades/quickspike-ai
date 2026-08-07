@@ -155,6 +155,53 @@ therefore local-only right now (see Backlog).
 
 **Are the speeds it reports actually accurate — not just internally consistent?**
 
+### First ground-truth data (Aug 7) — drop test, 5 runs
+
+Vince ran Method 1 from `accuracy-validation-protocol.md`: side-on, curtain-rod
+height to floor, so h ≈ 2.0–2.4m → ground truth **√(2gh) ≈ 23–25 km/h**.
+Height was eyeballed, not taped — worth redoing properly, but the spread
+conclusion below holds regardless of what the true value was.
+
+| Run | Reported (range) | Midpoint | vs. ~23.6 km/h |
+|---|---|---|---|
+| 1 | 11–15 | 13.0 | −45% |
+| 2 | 14–19 | 16.5 | −30% |
+| 3 | 31–42 | **36.5** | **+55%** |
+| 4 | 20–27 | 23.5 | ~0% |
+| 5 | 13–17 | 15.0 | −36% |
+
+All five came back as **ranges**, i.e. low confidence — the implied frame rate
+was under `HIGH_CONFIDENCE_MIN_FRAME_RATE` (120) on every run. The ranges are
+the ±15% band from `lib/confidence.ts`, which is how the midpoints above were
+recovered.
+
+**Three conclusions:**
+
+1. **Calibration is not broken by a constant factor.** Mean of the five is
+   20.9 km/h against ~23.6 truth (−11%), and run 4 landed dead on. A
+   miscalibrated focal length would move every reading the same way. This kills
+   the hypothesis that `calibrateFocalLength` is the bug.
+2. **The defect is precision, not bias** — a 2.8× spread (13 → 36.5) on
+   near-identical drops, CV ≈ 41%. *This conclusion is independent of the
+   height estimate.*
+3. **Run 3 is physically impossible.** 36.5 km/h off a free fall needs
+   h = v²/2g = **5.2m**. `MAX_PLAUSIBLE_SPEED_METERS_PER_SECOND = 50` (180 km/h)
+   cannot see an error like this — it was sized for the 204 km/h absurdity.
+
+**Why this points at the depth channel:** a 2.2m fall takes 0.67s ≈ 20 frames at
+30fps, 40 at 60fps, of an unobstructed high-contrast ball. Sampling was *not*
+the constraint, and it still scattered 2.8×. And filmed side-on, the ball's true
+depth velocity is ≈ 0 — so every bit of depth motion the estimator computed was
+noise, folded into ‖(vx, vy, vz)‖ where it can only inflate.
+
+**Instrumented for the next run (Aug 7):** `estimateSpeedFromClip` now computes
+*both* estimators on the identical track and returns an `EstimatorComparison`;
+`depthDiagnostics` reports depth spread and `depthVelocityShare` (|vz|/‖v‖).
+The submitted value is unchanged. All of it renders in the Result debug panel.
+**On a side-on clip, `depthVelocityShare` should be near 0** — if it isn't, the
+depth channel is the noise source and the fix belongs there, not in the peak
+picker.
+
 **FPS is resolved (on recent hardware).** The Day-2 assumption that iOS Safari's
 live camera caps at ~30fps didn't hold on a real iPhone 17 — measuring actual
 presented frames (rather than trusting `MediaTrackSettings.frameRate`, which was

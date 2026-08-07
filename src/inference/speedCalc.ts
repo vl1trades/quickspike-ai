@@ -95,12 +95,11 @@ export function estimateSpeed(
   }
 }
 
-// Least-squares velocity magnitude for a short run of (time, position)
-// samples. Position vectors can be any dimension (2D metric points for the
-// pixel path, 3D for the depth path) — the fit is per-axis and the
-// magnitude combines them, so one helper serves both. Recovers the exact
-// slope for collinear (constant-velocity) points.
-function fitVelocityMagnitude(times: number[], positions: number[][]): number {
+// Per-axis least-squares velocity for a run of (time, position) samples.
+// Position vectors can be any dimension (2D metric points for the pixel path,
+// 3D for the depth path), so one helper serves both. Recovers the exact slope
+// for collinear (constant-velocity) points.
+function fitAxisVelocities(times: number[], positions: number[][]): number[] {
   const meanTime = times.reduce((sum, t) => sum + t, 0) / times.length
   const centered = times.map((t) => t - meanTime)
   const sumSquaredTime = centered.reduce((sum, t) => sum + t * t, 0)
@@ -109,14 +108,18 @@ function fitVelocityMagnitude(times: number[], positions: number[][]): number {
   }
 
   const dims = positions[0].length
-  let sumSquaredVelocity = 0
+  const velocities: number[] = []
   for (let d = 0; d < dims; d++) {
     const meanPos = positions.reduce((sum, p) => sum + p[d], 0) / positions.length
     const numerator = positions.reduce((sum, p, i) => sum + centered[i] * (p[d] - meanPos), 0)
-    const v = numerator / sumSquaredTime
-    sumSquaredVelocity += v * v
+    velocities.push(numerator / sumSquaredTime)
   }
-  return Math.sqrt(sumSquaredVelocity)
+  return velocities
+}
+
+// Magnitude of the per-axis fit — the speed the estimators report.
+function fitVelocityMagnitude(times: number[], positions: number[][]): number {
+  return Math.hypot(...fitAxisVelocities(times, positions))
 }
 
 const ROBUST_PEAK_PERCENTILE = 0.9
@@ -363,5 +366,70 @@ export function estimateSpeedFromTrack3D(
     impliedFrameRate: 1 / avgGap,
     confidence,
     peakWindowStats,
+  }
+}
+
+/**
+ * How the depth channel behaved across a track. Diagnostic only — nothing
+ * here feeds a reported speed.
+ *
+ * This exists to settle a specific question raised by real drop-test data
+ * (docs/HANDOFF.md): five near-identical ~2.2m side-on drops read 13, 16.5,
+ * 36.5, 23.5 and 15 km/h — roughly unbiased on average, but a 2.8x spread,
+ * with one reading physically impossible for that height. A side-on shot holds
+ * the ball at a near-constant distance from the camera, so its TRUE depth
+ * velocity is approximately zero. Any depth velocity the estimator computes on
+ * such a clip is therefore measurement noise, and because 3D speed is the
+ * magnitude ‖(vx, vy, vz)‖, that noise can only inflate the result.
+ *
+ * `depthVelocityShare` quantifies exactly that: on a clean side-on clip it
+ * should sit near 0. If it comes back large, the depth channel is the noise
+ * source, and the fix is to stop trusting it when motion is mostly across the
+ * frame — not to keep tuning the peak picker.
+ */
+export interface DepthDiagnostics {
+  minDepthMeters: number
+  medianDepthMeters: number
+  maxDepthMeters: number
+  /** (max - min) / median. Near 0 when the ball held a constant distance. */
+  relativeDepthSpread: number
+  /** |vz| / ‖v‖ from a whole-track fit, 0–1. Near 0 on a true side-on shot. */
+  depthVelocityShare: number
+}
+
+export function depthDiagnostics(
+  sightings: BallSightingWithSize[],
+  calibration: CameraCalibration,
+  realDiameterMeters: number = REGULATION_VOLLEYBALL_DIAMETER_METERS,
+): DepthDiagnostics | null {
+  if (sightings.length < 2) return null
+
+  const sorted = [...sightings].sort((a, b) => a.timestampSeconds - b.timestampSeconds)
+  const times = sorted.map((s) => s.timestampSeconds)
+
+  // Smoothed the same way estimateSpeedFromTrack3D smooths, so this describes
+  // the depth series the estimator actually used rather than a raw one it
+  // never saw.
+  const smoothedWidths = medianSmooth(sorted.map((s) => s.boxWidthPixels))
+  const positions = sorted.map((s, i) => {
+    const p = projectTo3D({ ...s, boxWidthPixels: smoothedWidths[i] }, calibration, realDiameterMeters)
+    return [p.x, p.y, p.z]
+  })
+
+  const depths = positions.map((p) => p[2])
+  const sortedDepths = [...depths].sort((a, b) => a - b)
+  const medianDepth = sortedDepths[Math.floor(sortedDepths.length / 2)]
+  const minDepth = sortedDepths[0]
+  const maxDepth = sortedDepths[sortedDepths.length - 1]
+
+  const velocities = fitAxisVelocities(times, positions)
+  const magnitude = Math.hypot(...velocities)
+
+  return {
+    minDepthMeters: minDepth,
+    medianDepthMeters: medianDepth,
+    maxDepthMeters: maxDepth,
+    relativeDepthSpread: medianDepth === 0 ? 0 : (maxDepth - minDepth) / medianDepth,
+    depthVelocityShare: magnitude === 0 ? 0 : Math.abs(velocities[2]) / magnitude,
   }
 }
