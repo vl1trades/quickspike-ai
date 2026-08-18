@@ -433,3 +433,54 @@ export function depthDiagnostics(
     depthVelocityShare: magnitude === 0 ? 0 : Math.abs(velocities[2]) / magnitude,
   }
 }
+
+/**
+ * How much of the ball's flight was actually tracked, in real-world units.
+ * Diagnostic only.
+ *
+ * Motivates itself from the second drop test (docs/HANDOFF.md): from a taped
+ * 1.93m drop (true peak 22.2 km/h) the app read 8.5, 5, 27.4, 15 and 22 km/h.
+ * Back-solving h = v²/2g on the four under-reads gives 0.28m, 0.10m, 0.89m and
+ * 1.91m — i.e. each looks like the correct speed for a *partial* fall, as if
+ * tracking stopped early and the fastest phase near the floor was never seen.
+ *
+ * That mapping is suggestive but NOT proof: any under-read trivially
+ * corresponds to some fraction of the drop, so the pattern could equally be
+ * noise. `verticalMeters` settles it directly — on a 1.93m drop a healthy
+ * track should report close to 1.93m. If it reports 0.1m, the detector lost
+ * the ball after 10cm and no amount of peak-picker tuning will help.
+ */
+export interface TrackExtent {
+  sightingCount: number
+  /** Wall-clock seconds between the first and last sighting. */
+  spanSeconds: number
+  /** Summed point-to-point distance — the path the ball was seen to travel. */
+  pathLengthMeters: number
+  /** Vertical extent covered. For a drop test, compare against the tape measure. */
+  verticalMeters: number
+  horizontalMeters: number
+}
+
+export function trackExtent(
+  sightings: BallSighting[],
+  metersPerPx: number,
+): TrackExtent | null {
+  if (sightings.length < 2) return null
+
+  const sorted = [...sightings].sort((a, b) => a.timestampSeconds - b.timestampSeconds)
+  const xs = sorted.map((s) => s.pixelX * metersPerPx)
+  const ys = sorted.map((s) => s.pixelY * metersPerPx)
+
+  let pathLengthMeters = 0
+  for (let i = 1; i < sorted.length; i++) {
+    pathLengthMeters += Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
+  }
+
+  return {
+    sightingCount: sorted.length,
+    spanSeconds: sorted[sorted.length - 1].timestampSeconds - sorted[0].timestampSeconds,
+    pathLengthMeters,
+    verticalMeters: Math.max(...ys) - Math.min(...ys),
+    horizontalMeters: Math.max(...xs) - Math.min(...xs),
+  }
+}

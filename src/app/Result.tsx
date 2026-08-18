@@ -324,6 +324,19 @@ export function Result() {
                     {formatDelta(comparison.alternate.speedMph, attempt.estimated_speed_mph)}
                   </div>
                 )}
+                {/* First thing to read on a drop test: compare
+                    "vertical" against the tape measure. A track covering a
+                    fraction of the real drop means the fast phase near the
+                    floor was never seen at all. */}
+                {comparison.extent && (
+                  <div>
+                    Tracked: {comparison.extent.sightingCount} sightings over{' '}
+                    {comparison.extent.spanSeconds.toFixed(2)}s — vertical{' '}
+                    {comparison.extent.verticalMeters.toFixed(2)}m, horizontal{' '}
+                    {comparison.extent.horizontalMeters.toFixed(2)}m, path{' '}
+                    {comparison.extent.pathLengthMeters.toFixed(2)}m
+                  </div>
+                )}
                 {comparison.depth && (
                   <>
                     <div>

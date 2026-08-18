@@ -24,6 +24,8 @@ import {
   REGULATION_VOLLEYBALL_DIAMETER_METERS,
   depthDiagnostics,
   estimateFocalLengthPixels,
+  metersPerPixel,
+  trackExtent,
   estimateSpeedFromTrack,
   estimateSpeedFromTrack3D,
   type BallSighting,
@@ -32,6 +34,7 @@ import {
   type CameraCalibration,
   type DepthDiagnostics,
   type SpeedEstimate,
+  type TrackExtent,
 } from './speedCalc'
 
 const MODEL_URL = '/models/ball-detector.tflite'
@@ -358,6 +361,13 @@ export interface EstimatorComparison {
   alternateMethod: EstimatorMethod | null
   /** Null when no calibration was available, so no 3D estimate ran. */
   depth: DepthDiagnostics | null
+  /**
+   * How much of the flight was actually seen. On a drop test this is the
+   * number to check first: compare `verticalMeters` against the tape measure.
+   * A track covering a fraction of the real drop means the fast phase near
+   * the floor was never observed, which no peak-picker change can recover.
+   */
+  extent: TrackExtent | null
 }
 
 export interface EstimateFromClipResult {
@@ -392,6 +402,7 @@ export async function estimateSpeedFromClip(
   // The 2D estimate is always computable: its scale reference comes from the
   // ball's own box width, which detection already produced.
   const estimate2D = estimateSpeedFromTrack(sightings, track.fallbackCalibration2D)
+  const extent = trackExtent(sightings, metersPerPixel(track.fallbackCalibration2D))
 
   if (calibration) {
     return {
@@ -402,6 +413,7 @@ export async function estimateSpeedFromClip(
         alternate: estimate2D,
         alternateMethod: '2d',
         depth: depthDiagnostics(track.sightingsWithSize, calibration),
+        extent,
       },
     }
   }
@@ -411,6 +423,6 @@ export async function estimateSpeedFromClip(
     diagnostics,
     // No calibration means no focal length, so there is no 3D estimate to
     // compare against — an uploaded clip genuinely only has one path.
-    comparison: { primaryMethod: '2d', alternate: null, alternateMethod: null, depth: null },
+    comparison: { primaryMethod: '2d', alternate: null, alternateMethod: null, depth: null, extent },
   }
 }

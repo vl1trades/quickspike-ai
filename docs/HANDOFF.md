@@ -194,13 +194,54 @@ the constraint, and it still scattered 2.8×. And filmed side-on, the ball's tru
 depth velocity is ≈ 0 — so every bit of depth motion the estimator computed was
 noise, folded into ‖(vx, vy, vz)‖ where it can only inflate.
 
+### Second drop test (Aug 7) — taped height, iPhone 17 Safari
+
+Height measured properly: **76 in = 1.9304 m**, so ground truth is
+**√(2gh) = 6.15 m/s = 22.2 km/h**, fall time 0.63s.
+
+| Run | Shown | Midpoint | vs. truth | Implied fall height | % of drop |
+|---|---|---|---|---|---|
+| 1 | 7–10 | 8.5 | −62% | 0.28 m | 15% |
+| 2 | 4–6 | 5.0 | −78% | 0.10 m | 5% |
+| 3 | 23–32 | 27.4 | +24% | 2.96 m | 153% |
+| 4 | 13–17 | 15.0 | −32% | 0.89 m | 46% |
+| 5 | 19–25 | 22.0 | −0% | 1.91 m | 99% |
+
+Mean 15.6 km/h (−30%), CV 53%, **spread 5.5×** — worse than the first run's
+2.8×, and now biased low rather than roughly unbiased.
+
+**The pattern worth chasing:** back-solving h = v²/2g on each reading gives a
+plausible *partial* fall height every time — 0.10m, 0.28m, 0.89m, 1.91m. Each
+under-read looks like the correct speed for a fall that stopped early, as
+though tracking ended before the fast phase near the floor.
+
+Stated carefully: this is **suggestive, not proof**. Any under-read trivially
+maps to some fraction of the drop, so the pattern could equally be noise. That
+is precisely why `trackExtent` was added rather than acting on the hypothesis.
+
+**60fps is NOT the bottleneck here, despite the low-confidence labels.** At the
+22.2 km/h peak the ball travels 10.3 cm between frames at 60fps — about half
+its own diameter — across ~38 frames of fall. That is abundant sampling. The
+`HIGH_CONFIDENCE_MIN_FRAME_RATE = 120` threshold is a fixed frame-rate test,
+but what actually governs trackability is *displacement per frame relative to
+ball size*: 60fps is plenty for a 22 km/h drop and genuinely insufficient for a
+100 km/h spike. The threshold should probably become displacement-based.
+**Consequence: do not go build a native/Capacitor app to chase frame rate yet
+— the pipeline cannot yet measure a slow, well-sampled fall consistently, and
+240fps will not fix that.**
+
 **Instrumented for the next run (Aug 7):** `estimateSpeedFromClip` now computes
 *both* estimators on the identical track and returns an `EstimatorComparison`;
 `depthDiagnostics` reports depth spread and `depthVelocityShare` (|vz|/‖v‖).
-The submitted value is unchanged. All of it renders in the Result debug panel.
-**On a side-on clip, `depthVelocityShare` should be near 0** — if it isn't, the
-depth channel is the noise source and the fix belongs there, not in the peak
-picker.
+`trackExtent` reports how much of the flight was actually seen. The submitted
+value is unchanged. All of it renders in the Result debug panel.
+
+Two numbers decide the next move:
+- **`verticalMeters`** vs the tape measure. On a 1.93m drop a healthy track
+  reports ~1.9m. If it reports 0.1m, the detector lost the ball after 10cm and
+  no peak-picker change can recover the fast phase.
+- **`depthVelocityShare`** on a side-on clip should be near 0. If it isn't, the
+  depth channel is injecting the noise.
 
 **FPS is resolved (on recent hardware).** The Day-2 assumption that iOS Safari's
 live camera caps at ~30fps didn't hold on a real iPhone 17 — measuring actual

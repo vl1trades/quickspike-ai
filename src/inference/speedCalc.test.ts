@@ -7,6 +7,7 @@ import {
   estimateSpeedFromTrack,
   estimateSpeedFromTrack3D,
   metersPerPixel,
+  trackExtent,
   type BallSightingWithSize,
   type CameraCalibration,
   type Position3D,
@@ -342,5 +343,49 @@ describe('depthDiagnostics', () => {
     const result = depthDiagnostics(approaching, calibration)
     // Dead-centre in frame and moving only in depth: essentially all of it.
     expect(result!.depthVelocityShare).toBeGreaterThan(0.9)
+  })
+})
+
+describe('trackExtent', () => {
+  // 0.21m ball detected 50px wide -> 0.0042 m/px.
+  const metersPerPx = REGULATION_VOLLEYBALL_DIAMETER_METERS / 50
+
+  // A ball falling straight down the frame, sampled at 60fps.
+  function fall(count: number, pixelsPerFrame: number) {
+    return Array.from({ length: count }, (_, i) => ({
+      timestampSeconds: i / 60,
+      pixelX: 640,
+      pixelY: 100 + i * pixelsPerFrame,
+    }))
+  }
+
+  it('returns null without two sightings to span', () => {
+    expect(trackExtent([], metersPerPx)).toBeNull()
+    expect(trackExtent(fall(1, 10), metersPerPx)).toBeNull()
+  })
+
+  it('measures the real-world extent actually covered', () => {
+    // 40 samples, 10px apart -> 390px of travel -> ~1.64m.
+    const extent = trackExtent(fall(40, 10), metersPerPx)
+    expect(extent!.sightingCount).toBe(40)
+    expect(extent!.spanSeconds).toBeCloseTo(39 / 60, 5)
+    expect(extent!.verticalMeters).toBeCloseTo(390 * metersPerPx, 5)
+    expect(extent!.horizontalMeters).toBeCloseTo(0, 5)
+    expect(extent!.pathLengthMeters).toBeCloseTo(390 * metersPerPx, 5)
+  })
+
+  // The whole point: a track that stops after a fraction of a known drop is
+  // exactly what a partial-tracking failure looks like, and it must be
+  // visible rather than hidden behind a plausible-looking speed.
+  it('reports a short extent when tracking stops early', () => {
+    const extent = trackExtent(fall(5, 10), metersPerPx)
+    expect(extent!.verticalMeters).toBeLessThan(0.2)
+  })
+
+  it('is order-independent', () => {
+    const forward = trackExtent(fall(10, 10), metersPerPx)
+    const shuffled = trackExtent([...fall(10, 10)].reverse(), metersPerPx)
+    expect(shuffled!.verticalMeters).toBeCloseTo(forward!.verticalMeters, 6)
+    expect(shuffled!.spanSeconds).toBeCloseTo(forward!.spanSeconds, 6)
   })
 })
